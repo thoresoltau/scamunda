@@ -1,0 +1,225 @@
+[
+  {
+    "id": "fix-null-guard",
+    "domain": "bpmn",
+    "topic": "Null-safe condition",
+    "scenario": "This gateway condition raises an incident whenever amount is missing. A missing amount should count as \"not big\".",
+    "broken": "amount > 1000",
+    "solution": "amount != null and amount > 1000",
+    "cases": [
+      {
+        "context": {
+          "amount": 1500
+        },
+        "expected": true
+      },
+      {
+        "context": {
+          "amount": 10
+        },
+        "expected": false
+      },
+      {
+        "context": {},
+        "expected": false
+      }
+    ],
+    "trap": "A missing variable compares as 0.",
+    "reality": "null > 1000 is null. Check for null first: false and null is false.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/feel/language-guide/feel-error-handling/"
+  },
+  {
+    "id": "fix-concat",
+    "domain": "workers",
+    "topic": "String and number",
+    "scenario": "The job type should be \"order-\" plus the numeric id.",
+    "broken": "\"order-\" + id",
+    "solution": "\"order-\" + string(id)",
+    "cases": [
+      {
+        "context": {
+          "id": 42
+        },
+        "expected": "order-42"
+      },
+      {
+        "context": {
+          "id": 7
+        },
+        "expected": "order-7"
+      }
+    ],
+    "trap": "+ converts numbers automatically.",
+    "reality": "FEEL converts nothing implicitly. string(), number() and date() do it explicitly.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/feel/language-guide/feel-string-expressions/"
+  },
+  {
+    "id": "fix-sum-open",
+    "domain": "dmn",
+    "topic": "Filter and sum",
+    "scenario": "Sum up the amounts of all open orders. No open orders should give 0.",
+    "broken": "sum(orders[status = \"open\"]).amount",
+    "solution": "get or else(sum(orders[status = \"open\"].amount), 0)",
+    "cases": [
+      {
+        "context": {
+          "orders": [
+            {
+              "status": "open",
+              "amount": 5
+            },
+            {
+              "status": "open",
+              "amount": 3
+            },
+            {
+              "status": "done",
+              "amount": 9
+            }
+          ]
+        },
+        "expected": 8
+      },
+      {
+        "context": {
+          "orders": [
+            {
+              "status": "done",
+              "amount": 9
+            }
+          ]
+        },
+        "expected": 0
+      }
+    ],
+    "trap": "The sum of an empty list is 0.",
+    "reality": "Filter, project, then aggregate. The docs define no result for an empty list, so set a default.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/feel/language-guide/feel-list-expressions/"
+  },
+  {
+    "id": "fix-last-element",
+    "domain": "workers",
+    "topic": "Index",
+    "scenario": "Return the name of the last approver.",
+    "broken": "approvers[count(approvers) - 1].name",
+    "solution": "approvers[-1].name",
+    "cases": [
+      {
+        "context": {
+          "approvers": [
+            {
+              "name": "Ada"
+            },
+            {
+              "name": "Bo"
+            },
+            {
+              "name": "Cy"
+            }
+          ]
+        },
+        "expected": "Cy"
+      },
+      {
+        "context": {
+          "approvers": [
+            {
+              "name": "Ada"
+            }
+          ]
+        },
+        "expected": "Ada"
+      }
+    ],
+    "trap": "length - 1 is the last index.",
+    "reality": "FEEL counts from 1. Negative indexes count from the end.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/feel/language-guide/feel-list-expressions/"
+  },
+  {
+    "id": "fix-date-compare",
+    "domain": "workers",
+    "topic": "Date from JSON",
+    "scenario": "due is a string from JSON. Return true if it is before 1 June 2026.",
+    "broken": "due < date(\"2026-06-01\")",
+    "solution": "date(due) < date(\"2026-06-01\")",
+    "cases": [
+      {
+        "context": {
+          "due": "2026-03-01"
+        },
+        "expected": true
+      },
+      {
+        "context": {
+          "due": "2026-07-01"
+        },
+        "expected": false
+      }
+    ],
+    "trap": "Date strings are dates.",
+    "reality": "JSON has no date type. Convert before comparing.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/feel/language-guide/feel-temporal-expressions/"
+  },
+  {
+    "id": "fix-default-nested",
+    "domain": "forms",
+    "topic": "Nested default",
+    "scenario": "Show customer.name in a form, or \"unknown\" if customer or name is missing.",
+    "broken": "customer.name or \"unknown\"",
+    "solution": "if customer.name != null then customer.name else \"unknown\"",
+    "cases": [
+      {
+        "context": {
+          "customer": {
+            "name": "Ada"
+          }
+        },
+        "expected": "Ada"
+      },
+      {
+        "context": {
+          "customer": {}
+        },
+        "expected": "unknown"
+      },
+      {
+        "context": {},
+        "expected": "unknown"
+      }
+    ],
+    "trap": "or returns the first usable value, like || in JavaScript.",
+    "reality": "or is boolean logic only and returns true, false or null. In forms, use an explicit null check. get or else() is a Camunda extension: it works in BPMN and DMN (FEEL Scala), but forms run on feelin, which does not support it.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/feel/what-is-feel/"
+  },
+  {
+    "id": "fix-mi-range",
+    "domain": "bpmn",
+    "topic": "Loop cardinality",
+    "scenario": "A multi-instance activity should run n times. The inputCollection needs the numbers from 1 to n.",
+    "broken": "[1..n]",
+    "solution": "for i in 1..n return i",
+    "cases": [
+      {
+        "context": {
+          "n": 3
+        },
+        "expected": [
+          1,
+          2,
+          3
+        ]
+      },
+      {
+        "context": {
+          "n": 1
+        },
+        "expected": [
+          1
+        ]
+      }
+    ],
+    "trap": "[1..n] is a list.",
+    "reality": "[1..n] is a range, so an interval. Only a for loop turns it into a list.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/multi-instance/"
+  }
+]

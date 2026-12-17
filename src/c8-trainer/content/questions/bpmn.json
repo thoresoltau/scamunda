@@ -1,0 +1,1543 @@
+[
+  {
+    "id": "xor-two-conditions-true",
+    "domain": "bpmn",
+    "topic": "Exclusive gateway",
+    "scenario": "An XOR split has two conditional flows and no default. A refactoring left the conditions overlapping, and an order with amount = 1500 satisfies both.",
+    "code": "<!-- in this order in the XML -->\n<sequenceFlow id=\"toReview\">   = amount > 1000\n<sequenceFlow id=\"toDirector\"> = amount > 500",
+    "question": "What does Zeebe do with this order?",
+    "options": [
+      {
+        "text": "It takes exactly one flow, and which one depends on the order in the BPMN XML",
+        "correct": true,
+        "why": "One token in, one token out. The 8.8 docs say the last matching flow in XML order wins, and then tell you not to rely on it. Make the conditions mutually exclusive."
+      },
+      {
+        "text": "It takes both flows, because every condition that is true activates its path",
+        "correct": false,
+        "why": "That is the inclusive gateway. An XOR never multiplies tokens."
+      },
+      {
+        "text": "It raises a condition incident, because the gateway is ambiguous",
+        "correct": false,
+        "why": "Zeebe has no ambiguity check. Incidents come from no match without a default, or from a condition that is not a boolean."
+      },
+      {
+        "text": "It rejected the model at deployment, so this state cannot occur",
+        "correct": false,
+        "why": "Overlap depends on runtime data. The deployment validation cannot and does not look for it."
+      }
+    ],
+    "trap": "Two true conditions must be an error, or must at least split.",
+    "reality": "XOR always takes one flow. With overlapping conditions the XML order decides, and nobody reviews XML order. Write exclusive conditions.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/exclusive-gateways/"
+  },
+  {
+    "id": "xor-null-condition",
+    "domain": "bpmn",
+    "topic": "Exclusive gateway",
+    "scenario": "An XOR gateway has one conditional flow and a default flow. A worker upstream forgot to send amount, so the variable does not exist.",
+    "code": "flow \"big order\":  = amount > 1000\nflow \"standard\":   (default)",
+    "question": "Where does the token go?",
+    "options": [
+      {
+        "text": "Down the default flow, since the condition did not evaluate to true",
+        "correct": false,
+        "why": "The classic. Default means all conditions returned false. It is no catch-all for broken data."
+      },
+      {
+        "text": "Nowhere. The gateway raises an incident because the condition is not a boolean",
+        "correct": true,
+        "why": "A missing variable is null, null > 1000 is null, and a condition has to return true or false. The default flow only covers \"everything was false\"."
+      },
+      {
+        "text": "Down the \"big order\" flow, since missing numbers compare as infinity",
+        "correct": false,
+        "why": "FEEL has no such coercion. Comparing null with a number gives null."
+      },
+      {
+        "text": "Nowhere. The gateway waits until some job writes the variable amount",
+        "correct": false,
+        "why": "Gateways have no wait state. Conditions are evaluated once on entry, then it moves on or raises an incident."
+      }
+    ],
+    "trap": "A default flow protects you from missing variables.",
+    "reality": "null is neither true nor false. A null condition creates an incident even when a default flow exists. Guard with a null check or get or else().",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/incidents/"
+  },
+  {
+    "id": "xor-no-match-no-default",
+    "domain": "bpmn",
+    "topic": "Exclusive gateway",
+    "scenario": "An XOR split routes by country: = country = \"DE\" and = country = \"AT\". There is no default flow. An instance arrives with country = \"CH\".",
+    "question": "What happens to the instance?",
+    "options": [
+      {
+        "text": "It completes silently, because the token has no outgoing path left to follow",
+        "correct": false,
+        "why": "Implicit ends need zero outgoing flows. Here flows exist, none matched."
+      },
+      {
+        "text": "It takes the last flow in the XML as an implicit default",
+        "correct": false,
+        "why": "XML order matters only among matching flows. A default must be marked explicitly."
+      },
+      {
+        "text": "It stops at the gateway with an incident that can be retried after fixing the variable",
+        "correct": true,
+        "why": "No condition fulfilled and no default means an incident. Change country, resolve the incident, and the conditions are evaluated again."
+      },
+      {
+        "text": "It is terminated, and the creating client receives an error response",
+        "correct": false,
+        "why": "The client got its response long ago. Creation and execution are decoupled."
+      }
+    ],
+    "trap": "No match means the token disappears or picks something.",
+    "reality": "XOR and OR splits without a match and without a default raise an incident. Resolvable, but somebody has to notice.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/exclusive-gateways/"
+  },
+  {
+    "id": "and-join-after-xor",
+    "domain": "bpmn",
+    "topic": "Parallel gateway",
+    "scenario": "A colleague splits with an XOR gateway into \"Pay by card\" and \"Pay by invoice\" and joins both paths with a parallel gateway because it \"looks more symmetrical\".",
+    "question": "What do you see in Operate for an instance that took the card path?",
+    "options": [
+      {
+        "text": "An active instance stuck at the join, with a deadlock incident",
+        "correct": false,
+        "why": "Zeebe does no deadlock detection. Waiting at a join is a legal state, forever."
+      },
+      {
+        "text": "A completed instance, since the join ignores paths that can no longer be reached",
+        "correct": false,
+        "why": "That reachability logic belongs to the inclusive join. The parallel join just counts incoming flows."
+      },
+      {
+        "text": "A completed instance, since the XOR split tells the join how many tokens to expect",
+        "correct": false,
+        "why": "Splits and joins do not know each other. There is no pairing in BPMN execution."
+      },
+      {
+        "text": "An active instance stuck at the join, with no incident at all",
+        "correct": true,
+        "why": "The AND join waits until every incoming flow was taken. The invoice flow never will be. For Zeebe that is ordinary waiting, so there is nothing to alert on."
+      }
+    ],
+    "trap": "The engine will notice a join that can never fire.",
+    "reality": "AND join = all incoming flows, no exceptions. After an XOR split it deadlocks silently, without an incident.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/parallel-gateways/"
+  },
+  {
+    "id": "xor-join-after-and",
+    "domain": "bpmn",
+    "topic": "Exclusive gateway",
+    "scenario": "After a parallel split, \"Reserve stock\" and \"Charge card\" run concurrently. Both paths merge in an exclusive gateway, followed by the service task \"Ship\".",
+    "question": "How often does \"Ship\" run?",
+    "options": [
+      {
+        "text": "Twice, once for each token that reaches the merge",
+        "correct": true,
+        "why": "A joining XOR has pass-through semantics. It does not synchronise, so each token continues on its own. Enjoy your second parcel."
+      },
+      {
+        "text": "Once, after both paths have arrived",
+        "correct": false,
+        "why": "That would be a parallel join. The XOR join waits for nobody."
+      },
+      {
+        "text": "Once, for whichever path arrives first, and the other token is discarded",
+        "correct": false,
+        "why": "BPMN has no discarding join. No gateway swallows tokens like that."
+      },
+      {
+        "text": "Never, because the gateway raises an incident on the second token",
+        "correct": false,
+        "why": "Multiple tokens passing an XOR are legal. No incident."
+      }
+    ],
+    "trap": "Any merge gateway synchronises.",
+    "reality": "XOR join = pass-through. To synchronise parallel paths, use an AND join (or OR join if the number of paths varies).",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/exclusive-gateways/"
+  },
+  {
+    "id": "or-join-completion",
+    "domain": "bpmn",
+    "topic": "Inclusive gateway",
+    "scenario": "An inclusive split can activate up to three paths. This time only two conditions match. The paths merge in a converging inclusive gateway.",
+    "question": "When does the converging gateway complete?",
+    "options": [
+      {
+        "text": "Once all three incoming flows were taken, otherwise the instance hangs",
+        "correct": false,
+        "why": "All flows taken is one of two rules, not the only one. You are describing the parallel join."
+      },
+      {
+        "text": "Once no active element can reach it any more through a flow that was not taken yet",
+        "correct": true,
+        "why": "That is the second completion rule. The third path was never activated, so after two arrivals nothing can still reach the join."
+      },
+      {
+        "text": "Once the first token arrives, the others pass through individually",
+        "correct": false,
+        "why": "Pass-through is the exclusive join."
+      },
+      {
+        "text": "Never. Zeebe supports the inclusive gateway only as a split",
+        "correct": false,
+        "why": "Outdated. Converging inclusive gateways are supported in 8.8."
+      }
+    ],
+    "trap": "OR join is an AND join with a nicer symbol.",
+    "reality": "The OR join completes when all incoming flows were taken, or when no active element can still reach it.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/inclusive-gateways/"
+  },
+  {
+    "id": "event-gateway-targets",
+    "domain": "bpmn",
+    "topic": "Event-based gateway",
+    "scenario": "You model an event-based gateway: wait for \"Payment received\" or give up after 3 days. In Camunda 7 you would sometimes have used a receive task behind it.",
+    "question": "Which elements may follow the event-based gateway in Zeebe?",
+    "options": [
+      {
+        "text": "Intermediate catch events of type timer or message, plus receive tasks",
+        "correct": false,
+        "why": "The BPMN spec allows receive tasks here. Zeebe does not: a receive task is the alternative for boundary events, not for event-based gateways."
+      },
+      {
+        "text": "Any element that can wait, including user tasks with a boundary timer",
+        "correct": false,
+        "why": "The gateway waits for events, not for tasks. Racing tasks needs a different model."
+      },
+      {
+        "text": "Intermediate catch events of type timer, message or signal",
+        "correct": true,
+        "why": "Exactly these three. At least two outgoing flows, and the first event to fire wins."
+      },
+      {
+        "text": "Intermediate catch events of type timer, message, signal, error or escalation",
+        "correct": false,
+        "why": "Errors and escalations are thrown inside a scope and caught by boundary events or event subprocesses. You cannot wait for them."
+      }
+    ],
+    "trap": "BPMN spec and Zeebe support are the same thing.",
+    "reality": "Behind an event-based gateway: timer, message and signal catch events only. Minimum two outgoing flows.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/event-based-gateways/"
+  },
+  {
+    "id": "message-ttl-zero",
+    "domain": "bpmn",
+    "topic": "Message TTL",
+    "scenario": "A payment service publishes \"PaymentReceived\" with correlation key order-42 and timeToLive = 0. Due to a slow worker, the instance reaches its message catch event 200 ms later.",
+    "question": "What happens?",
+    "options": [
+      {
+        "text": "The message correlates, since Zeebe keeps unmatched messages for a default grace period",
+        "correct": false,
+        "why": "There is no grace period at TTL 0. You asked for no buffering and got it."
+      },
+      {
+        "text": "The publish call failed with NOT_FOUND, so the payment service can retry",
+        "correct": false,
+        "why": "Publishing is fire-and-forget. It does not tell you whether anything correlated. The separate correlate endpoint does."
+      },
+      {
+        "text": "An incident is raised on the catch event once it opens its subscription",
+        "correct": false,
+        "why": "Waiting for a message is no error. No incident, no hint, just an instance that waits."
+      },
+      {
+        "text": "The message is gone and the instance keeps waiting",
+        "correct": true,
+        "why": "TTL 0 disables buffering. No open subscription at publish time means the message is discarded. The publish call still succeeded."
+      }
+    ],
+    "trap": "A successful publish means the message arrived somewhere.",
+    "reality": "TTL 0 = now or never. Publish with a TTL above zero whenever the subscription might open later than the message.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/messages/"
+  },
+  {
+    "id": "message-buffer-fifo",
+    "domain": "bpmn",
+    "topic": "Message buffering",
+    "scenario": "Three \"StatusUpdate\" messages with the same correlation key and TTL 1 h are published. One minute later, an instance enters a matching intermediate catch event.",
+    "question": "Which message does it receive?",
+    "options": [
+      {
+        "text": "The first published one",
+        "correct": true,
+        "why": "On opening, the subscription polls the buffer. With several matches the oldest wins, like a FIFO queue."
+      },
+      {
+        "text": "The most recently published one, since newer messages replace older ones",
+        "correct": false,
+        "why": "No replacement takes place. All three are buffered."
+      },
+      {
+        "text": "All three, merged into one variable update",
+        "correct": false,
+        "why": "A catch event consumes one message and completes. The other two stay buffered until their TTL ends."
+      },
+      {
+        "text": "None, since the messages are older than the subscription",
+        "correct": false,
+        "why": "Covering that gap is exactly what the TTL is for."
+      }
+    ],
+    "trap": "Last write wins.",
+    "reality": "Buffered messages are matched FIFO, one message per subscription.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/messages/"
+  },
+  {
+    "id": "message-cardinality",
+    "domain": "bpmn",
+    "topic": "Message cardinality",
+    "scenario": "Process \"order\" v3 and v4 and process \"audit\" each have a running instance waiting for \"OrderCancelled\" with correlation key 4711. One message is published.",
+    "question": "Who receives it?",
+    "options": [
+      {
+        "text": "All three instances, since they all match name and key",
+        "correct": false,
+        "why": "Within one process id only one subscription gets the message. If everybody should react, broadcast a signal."
+      },
+      {
+        "text": "One of the two \"order\" instances and the \"audit\" instance",
+        "correct": true,
+        "why": "A message correlates once per BPMN process id, across all its versions, and to every different process with a matching subscription."
+      },
+      {
+        "text": "Exactly one of the three instances",
+        "correct": false,
+        "why": "Once per process id, not once per cluster. \"audit\" is a different process and gets it too."
+      },
+      {
+        "text": "\"order\" v4 and \"audit\", since the latest version takes precedence",
+        "correct": false,
+        "why": "Versions have no precedence for running instances. Which duplicate subscription wins is explicitly non-deterministic."
+      }
+    ],
+    "trap": "Messages are strictly 1:1, or strictly broadcast.",
+    "reality": "Once per BPMN process id across all versions, and additionally to every other matching process. Use unique correlation keys.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/messages/"
+  },
+  {
+    "id": "message-start-single-instance",
+    "domain": "bpmn",
+    "topic": "Message start event",
+    "scenario": "A message start event creates order instances. The shop publishes \"OrderPlaced\" twice with correlation key A-1 and TTL 0. The first instance is still running when the second message arrives.",
+    "question": "What happens to the second message?",
+    "options": [
+      {
+        "text": "It creates a second instance, since start events ignore correlation keys",
+        "correct": false,
+        "why": "The model defines no key for start events, but the key on the message is still used as a lock per process id."
+      },
+      {
+        "text": "It is rejected with ALREADY_EXISTS as a duplicate",
+        "correct": false,
+        "why": "Rejection as a duplicate needs a messageId and an identical message that is still buffered. Neither applies."
+      },
+      {
+        "text": "It is discarded, no second instance is created",
+        "correct": true,
+        "why": "While an instance started by a message with the same correlation key is active, another one is not created. With TTL 0 the message is dropped. This is the documented single-instance pattern."
+      },
+      {
+        "text": "It correlates to the running instance and updates its variables",
+        "correct": false,
+        "why": "Only an open catch subscription can do that. A start event is not one for a running instance."
+      }
+    ],
+    "trap": "Correlation keys are meaningless for message start events.",
+    "reality": "Same correlation key plus active instance means no new instance. TTL 0 discards the message, TTL above 0 starts the next instance after the first one ends. An empty key switches the check off.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/message-events/"
+  },
+  {
+    "id": "correlation-key-evaluated-once",
+    "domain": "bpmn",
+    "topic": "Message correlation",
+    "scenario": "An instance waits at a catch event with correlationKey = customerId. While it waits, support corrects customerId from 17 to 71 in Operate. The external system then publishes with key 71.",
+    "question": "What happens?",
+    "options": [
+      {
+        "text": "It correlates, since the engine compares with the current variable value",
+        "correct": false,
+        "why": "That would mean re-evaluating expressions on every message. Zeebe stores the evaluated value."
+      },
+      {
+        "text": "It correlates, since setting a variable reopens all subscriptions of that scope",
+        "correct": false,
+        "why": "Setting a variable touches the variable only. Reopening takes a modification that re-activates the element."
+      },
+      {
+        "text": "An incident tells you that key and variable no longer match",
+        "correct": false,
+        "why": "Zeebe does not compare them, so it cannot complain."
+      },
+      {
+        "text": "Nothing correlates. The subscription still uses 17",
+        "correct": true,
+        "why": "The key is evaluated when the event is activated. Open subscriptions are not updated when the variable changes."
+      }
+    ],
+    "trap": "Subscriptions follow the variable.",
+    "reality": "Name and key are evaluated once, on activation. To change them, re-activate the element with process instance modification.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/messages/"
+  },
+  {
+    "id": "message-id-dedup",
+    "domain": "bpmn",
+    "topic": "Message uniqueness",
+    "scenario": "To get idempotency, a producer sets messageId = event id and TTL = 10 minutes. Because of a Kafka rebalance, the same event is published again after 30 minutes.",
+    "question": "Does Zeebe reject the second publication?",
+    "options": [
+      {
+        "text": "No. The ID is only checked against messages still in the buffer",
+        "correct": true,
+        "why": "Same name, key and id are rejected while the first message is buffered. After its TTL is over, the same combination is accepted again."
+      },
+      {
+        "text": "Yes. A message ID is unique for the lifetime of the cluster",
+        "correct": false,
+        "why": "Zeebe would have to store every id forever. It does not."
+      },
+      {
+        "text": "Yes, as long as the process instance that received it is still active",
+        "correct": false,
+        "why": "Deduplication knows nothing about instances, only about the buffer."
+      },
+      {
+        "text": "No. The message ID is metadata for tracing and never used for checks",
+        "correct": false,
+        "why": "It is used for checks. The check window just equals the TTL."
+      }
+    ],
+    "trap": "messageId gives you exactly-once, full stop.",
+    "reality": "Deduplication window = TTL of the buffered message. Choose the TTL at least as long as your producer may redeliver.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/messages/"
+  },
+  {
+    "id": "boundary-correlation-scope",
+    "domain": "bpmn",
+    "topic": "Message boundary event",
+    "scenario": "A service task has an input mapping that creates orderRef. An attached message boundary event uses orderRef as its correlation key. Process variables contain only order.",
+    "code": "input mapping:     = order.id  ->  orderRef\nboundary message:  correlationKey = orderRef",
+    "question": "What happens when the task is entered?",
+    "options": [
+      {
+        "text": "It works, because a boundary event belongs to the scope of its task",
+        "correct": false,
+        "why": "True for timer duration, message name and signal name of boundary events. The correlation key is the documented exception."
+      },
+      {
+        "text": "An incident, because the boundary event cannot see orderRef",
+        "correct": true,
+        "why": "The correlation key of a message boundary event is evaluated in the parent scope. Input mappings create local variables of the task, which are invisible there. Use = order.id."
+      },
+      {
+        "text": "It works, because input mappings write to the process instance scope",
+        "correct": false,
+        "why": "Input mappings always create local variables in the scope of their element."
+      },
+      {
+        "text": "The subscription opens with the key null and never matches",
+        "correct": false,
+        "why": "The key must be a string or a number. Anything else is an incident, not a silent null."
+      }
+    ],
+    "trap": "Everything on a boundary event sees the input mappings of the task.",
+    "reality": "correlationKey on a boundary event: evaluated in the parent scope. Timer, message name and signal name: evaluated in the activity scope.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/message-events/"
+  },
+  {
+    "id": "timer-interrupting-cycle",
+    "domain": "bpmn",
+    "topic": "Timer boundary event",
+    "scenario": "Requirement: if a task takes longer than a day, send a reminder every day, at most five times. The task itself must continue.",
+    "question": "Which configuration does that?",
+    "options": [
+      {
+        "text": "Interrupting timer boundary event with cycle R5/P1D",
+        "correct": false,
+        "why": "Interrupting boundary events accept a duration or a date only. An interrupted task cannot be interrupted five times anyway."
+      },
+      {
+        "text": "Non-interrupting timer boundary event with duration P1D",
+        "correct": false,
+        "why": "A duration fires once, even when non-interrupting. You get one reminder."
+      },
+      {
+        "text": "Non-interrupting timer boundary event with cycle R5/P1D",
+        "correct": true,
+        "why": "Cycles need a non-interrupting boundary event. It reschedules itself until the repetitions are used up."
+      },
+      {
+        "text": "Non-interrupting timer boundary event with duration P5D",
+        "correct": false,
+        "why": "Still only once, and now after five days."
+      }
+    ],
+    "trap": "Non-interrupting means repeating.",
+    "reality": "Repetition comes from the cycle (Rn/duration), not from the non-interrupting flag. Interrupting timers: duration or date only.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/timer-events/"
+  },
+  {
+    "id": "timer-start-expression",
+    "domain": "bpmn",
+    "topic": "Timer start event",
+    "scenario": "A timer start event should start a process on a date held in a config variable. A developer sets the timer date to the expression = launchDate and plans to pass launchDate when creating instances.",
+    "question": "Why does this not work?",
+    "options": [
+      {
+        "text": "Timer start events accept static ISO 8601 values only",
+        "correct": false,
+        "why": "Expressions are allowed. The question is when they are evaluated."
+      },
+      {
+        "text": "Timer start events accept a cycle only, never a date",
+        "correct": false,
+        "why": "Start timers take a date or a cycle."
+      },
+      {
+        "text": "launchDate would have to be a date-time with a time zone ID",
+        "correct": false,
+        "why": "The format is not the problem. There is no variable yet."
+      },
+      {
+        "text": "The expression of a timer start event is evaluated at deployment",
+        "correct": true,
+        "why": "At deployment there is no instance and no variable. Only expressions that do without instance data work here, such as a literal or now() + duration(\"PT1H\")."
+      }
+    ],
+    "trap": "Expressions always run when the element is entered.",
+    "reality": "Start event expressions (timer, message name, signal name) are evaluated on deployment. All others on activation.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/timer-events/"
+  },
+  {
+    "id": "timer-new-version",
+    "domain": "bpmn",
+    "topic": "Timer start event",
+    "scenario": "Process \"report\" v1 has a timer start event R/PT1H. You deploy v2, in which the timer start event was replaced by a none start event.",
+    "question": "What starts automatically from now on?",
+    "options": [
+      {
+        "text": "Nothing",
+        "correct": true,
+        "why": "Deploying a new version cancels the scheduled timers of the previous one. v2 defines no timer."
+      },
+      {
+        "text": "v1, every hour, until its definition is deleted",
+        "correct": false,
+        "why": "Only the latest version has active timer start events."
+      },
+      {
+        "text": "v2, every hour, since the schedule belongs to the BPMN process ID",
+        "correct": false,
+        "why": "The id is used to find and cancel old timers, not to inherit them."
+      },
+      {
+        "text": "v1, until its running instances have completed",
+        "correct": false,
+        "why": "Running instances of v1 continue, but their existence does not keep the start timer alive."
+      }
+    ],
+    "trap": "Old versions keep their schedule.",
+    "reality": "Timer, message and signal start events are active for the latest version only. Deleting the latest version re-activates those of the version before.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/timer-events/"
+  },
+  {
+    "id": "error-vs-fail",
+    "domain": "bpmn",
+    "topic": "BPMN error vs. incident",
+    "scenario": "A service task has an error boundary event with code PAYMENT_DECLINED. The worker catches a declined card and calls failJob with retries = 0 and errorMessage = \"PAYMENT_DECLINED\".",
+    "question": "What is the result?",
+    "options": [
+      {
+        "text": "The boundary event catches it, since message and error code match",
+        "correct": false,
+        "why": "Matching uses the errorCode of a throwError command. Nobody reads errorMessage for control flow."
+      },
+      {
+        "text": "An incident on the task, the boundary event stays untouched",
+        "correct": true,
+        "why": "failJob is the technical path: retries, then incident. Error boundary events react only to a thrown BPMN error. The message is just text."
+      },
+      {
+        "text": "The boundary event catches it, since retries = 0 turns a failure into a BPMN error",
+        "correct": false,
+        "why": "Zero retries turns a failure into an incident. There is no conversion."
+      },
+      {
+        "text": "The job is retried three times before the incident appears",
+        "correct": false,
+        "why": "The worker sets the remaining retries. It said 0, so the incident is immediate."
+      }
+    ],
+    "trap": "A failed job eventually triggers the error boundary event.",
+    "reality": "throwError = business reaction, modelled in BPMN. failJob = technical reaction, retries and incident. They never convert into each other.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/job-workers/"
+  },
+  {
+    "id": "error-uncaught",
+    "domain": "bpmn",
+    "topic": "Unhandled BPMN error",
+    "scenario": "A worker throws the BPMN error LIMIT_EXCEEDED. No boundary event and no event subprocess in any scope catches this code.",
+    "question": "What happens, and what does resolving do?",
+    "options": [
+      {
+        "text": "The error is ignored and the task completes, as in Camunda 7",
+        "correct": false,
+        "why": "Camunda 7 logged an uncaught error and ended the execution. Zeebe raises an incident instead."
+      },
+      {
+        "text": "The instance is terminated, since the error reached the root scope",
+        "correct": false,
+        "why": "Reaching the root scope unhandled does not kill the instance. It parks with an incident."
+      },
+      {
+        "text": "An incident on the task. Resolving it ignores the error and makes the job available again",
+        "correct": true,
+        "why": "Unhandled errors thrown for a job end as an incident on that task. After resolving, a worker can activate and complete the job."
+      },
+      {
+        "text": "The job is failed with retries decremented by one",
+        "correct": false,
+        "why": "throwError is not failJob. Retries play no part."
+      }
+    ],
+    "trap": "Uncaught errors end the path quietly.",
+    "reality": "Uncaught BPMN error = incident at the throwing element. On a task you can resolve it. On an error end event you cannot, because the model itself is wrong.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/error-events/"
+  },
+  {
+    "id": "error-code-priority",
+    "domain": "bpmn",
+    "topic": "Error catch events",
+    "scenario": "A subprocess has two error boundary events: one with code E42 and one without any error reference. Inside, a worker throws E42.",
+    "question": "Which boundary event fires?",
+    "options": [
+      {
+        "text": "The catch-all, since it comes first in the XML",
+        "correct": false,
+        "why": "XML order is irrelevant here. Specific beats general."
+      },
+      {
+        "text": "Both, since both match",
+        "correct": false,
+        "why": "Exactly one catch event handles an error. And error boundary events are always interrupting."
+      },
+      {
+        "text": "Neither. The model cannot be deployed with two error catch events in one scope",
+        "correct": false,
+        "why": "Forbidden are two events with the same code, or two catch-alls. This combination is fine."
+      },
+      {
+        "text": "The one with code E42",
+        "correct": true,
+        "why": "Both may exist in the same scope. The specific match takes priority over the catch-all."
+      }
+    ],
+    "trap": "Two matching handlers are ambiguous.",
+    "reality": "Per scope: each code at most once, plus at most one catch-all. The specific code wins.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/error-events/"
+  },
+  {
+    "id": "error-through-call-activity",
+    "domain": "bpmn",
+    "topic": "Error propagation",
+    "scenario": "A child process, started by a call activity, ends in an error end event with code OUT_OF_STOCK. The child does not catch it. The call activity in the parent has an error boundary event for this code.",
+    "question": "What happens?",
+    "options": [
+      {
+        "text": "The parent catches it, and the child instance is terminated",
+        "correct": true,
+        "why": "Errors propagate from scope to scope and cross the call activity into the parent instance."
+      },
+      {
+        "text": "An incident in the child, since errors stop at the process instance boundary",
+        "correct": false,
+        "why": "Compensation stops at the call activity. Errors do not."
+      },
+      {
+        "text": "The parent catches it only if propagateAllChildVariables is enabled",
+        "correct": false,
+        "why": "That attribute controls variables. Error propagation does not depend on it."
+      },
+      {
+        "text": "An incident in the parent, since error codes must be unique per process definition",
+        "correct": false,
+        "why": "Codes are plain strings matched at runtime. The same code in parent and child is the whole point."
+      }
+    ],
+    "trap": "A process instance is an error boundary.",
+    "reality": "Errors travel up through all scopes including the call activity. Compensation does not.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/error-events/"
+  },
+  {
+    "id": "escalation-uncaught",
+    "domain": "bpmn",
+    "topic": "Escalation",
+    "scenario": "An intermediate escalation throw event is reached. No catch event with this escalation code exists, neither here nor in a parent scope.",
+    "question": "What does the instance do?",
+    "options": [
+      {
+        "text": "It stops with an incident, like with an uncaught BPMN error",
+        "correct": false,
+        "why": "This is the decisive difference to errors: an uncaught escalation raises no incident."
+      },
+      {
+        "text": "It continues along the outgoing flow, without an incident",
+        "correct": true,
+        "why": "Escalations are non-critical. If nobody is interested, nothing happens."
+      },
+      {
+        "text": "It waits at the throw event until a catch event is available",
+        "correct": false,
+        "why": "Throw events do not wait for a receiver."
+      },
+      {
+        "text": "It ends this path, since escalation events have no outgoing flow when uncaught",
+        "correct": false,
+        "why": "The outgoing flow is taken unless an interrupting catch event terminated the scope."
+      }
+    ],
+    "trap": "Escalation is a softer error, so it fails more softly.",
+    "reality": "Uncaught error: incident. Uncaught escalation: no effect, execution continues.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/escalation-events/"
+  },
+  {
+    "id": "escalation-interrupting",
+    "domain": "bpmn",
+    "topic": "Escalation",
+    "scenario": "Inside a subprocess, an escalation throw event is followed by the task \"Continue\". An interrupting escalation boundary event on the subprocess catches the escalation.",
+    "question": "Does \"Continue\" run?",
+    "options": [
+      {
+        "text": "Yes. Escalations are non-critical, so the throwing path always continues",
+        "correct": false,
+        "why": "True only while the catch event is non-interrupting."
+      },
+      {
+        "text": "Yes, but only after the boundary path has completed",
+        "correct": false,
+        "why": "The two paths are not ordered. And here one of them no longer exists."
+      },
+      {
+        "text": "No. The catch event terminates the subprocess",
+        "correct": true,
+        "why": "An interrupting catch event terminates the scope it is attached to, so the outgoing flow of the throw event is not taken."
+      },
+      {
+        "text": "No. Escalation boundary events must be non-interrupting, so deployment fails",
+        "correct": false,
+        "why": "Both variants are allowed. Error boundary events are the ones without a choice: always interrupting."
+      }
+    ],
+    "trap": "Escalation never interrupts.",
+    "reality": "The throw event is non-critical. Whether the path continues is decided by the catch event.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/escalation-events/"
+  },
+  {
+    "id": "signal-vs-message",
+    "domain": "bpmn",
+    "topic": "Signal",
+    "scenario": "A price change must wake up every running instance that waits for it, across several process definitions, and start one instance of process \"reprice\".",
+    "question": "Which mechanism fits, and at what cost?",
+    "options": [
+      {
+        "text": "One message without correlation key. It goes to the partition of the first subscription",
+        "correct": false,
+        "why": "A message correlates at most once per process id. Most of the instances would sleep on."
+      },
+      {
+        "text": "One message per instance with TTL 0. Signals cannot start processes",
+        "correct": false,
+        "why": "Signal start events exist. And now you need every correlation key."
+      },
+      {
+        "text": "One signal broadcast. It is cheap, as signals stay on the partition of the sender",
+        "correct": false,
+        "why": "Signals are distributed to all partitions. That is the expensive part."
+      },
+      {
+        "text": "One signal broadcast. It goes to all partitions, so use it with care",
+        "correct": true,
+        "why": "A signal triggers all matching subscriptions, running instances and signal start events alike. The docs warn about broadcast traffic and mass wake-ups."
+      }
+    ],
+    "trap": "A message with an empty key is a broadcast.",
+    "reality": "1:n across processes = signal. Effort grows with the number of partitions and of woken instances.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/signals/"
+  },
+  {
+    "id": "terminate-in-subprocess",
+    "domain": "bpmn",
+    "topic": "Terminate end event",
+    "scenario": "A parallel multi-instance subprocess checks five suppliers. In the second iteration a token reaches a terminate end event inside the subprocess while another task of this iteration is still active.",
+    "question": "What is terminated?",
+    "options": [
+      {
+        "text": "Only the remaining elements of the second iteration",
+        "correct": true,
+        "why": "A terminate end event is limited to its flow scope. In a multi-instance subprocess, that is the current iteration."
+      },
+      {
+        "text": "All five iterations, and the multi-instance body completes",
+        "correct": false,
+        "why": "To stop the others, use a completionCondition. Terminate does not reach that far."
+      },
+      {
+        "text": "The whole process instance",
+        "correct": false,
+        "why": "Only a terminate end event at process level does that."
+      },
+      {
+        "text": "The other four iterations, the current one completes normally",
+        "correct": false,
+        "why": "The wrong way round."
+      }
+    ],
+    "trap": "Terminate means: kill the instance.",
+    "reality": "Terminate ends its own flow scope. The subprocess then completes normally and the outgoing flow is taken.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/terminate-events/"
+  },
+  {
+    "id": "terminate-in-child",
+    "domain": "bpmn",
+    "topic": "Terminate end event",
+    "scenario": "A called child process reaches a terminate end event at process level. The parent waits at the call activity.",
+    "question": "What does the parent do?",
+    "options": [
+      {
+        "text": "It is terminated as well",
+        "correct": false,
+        "why": "The scope of the terminate event is the child process."
+      },
+      {
+        "text": "It continues normally after the call activity",
+        "correct": true,
+        "why": "After the termination, the child instance counts as completed. So the call activity completes and its outgoing flow is taken."
+      },
+      {
+        "text": "It gets an incident, since the child was terminated instead of completed",
+        "correct": false,
+        "why": "Terminate end events are a regular way to finish. Cancelling the instance from outside is something else."
+      },
+      {
+        "text": "It waits until somebody completes the call activity in Operate",
+        "correct": false,
+        "why": "Nothing is left to wait for."
+      }
+    ],
+    "trap": "Terminated child = broken parent.",
+    "reality": "A terminate end event finishes its process regularly. The calling process sees an ordinary completion.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/terminate-events/"
+  },
+  {
+    "id": "compensation-which-handlers",
+    "domain": "bpmn",
+    "topic": "Compensation",
+    "scenario": "\"Book hotel\" and \"Book flight\" have completed, \"Book car\" is still active on a parallel path. All three have compensation handlers. A compensation throw event in the same scope, without activityRef, is reached.",
+    "question": "Which handlers are invoked, and in which order?",
+    "options": [
+      {
+        "text": "Flight, then hotel, in reverse order of completion",
+        "correct": false,
+        "why": "That is how sagas are usually explained. Zeebe guarantees no order."
+      },
+      {
+        "text": "Car, flight, hotel, with the active task cancelled first",
+        "correct": false,
+        "why": "Active or terminated activities are not compensated. Compensation cancels nothing."
+      },
+      {
+        "text": "Hotel and flight, at the same time and without a guaranteed order",
+        "correct": true,
+        "why": "Only completed activities are compensated, and all handlers are invoked at once. If order matters, use one throw event with activityRef per activity."
+      },
+      {
+        "text": "Hotel and flight, but the throw event completes immediately without waiting",
+        "correct": false,
+        "why": "It stays active until all invoked handlers have completed."
+      }
+    ],
+    "trap": "Compensation runs in reverse order.",
+    "reality": "Completed activities only, all handlers at once, no order. The throw event waits. Enforce order with activityRef.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/compensation-events/"
+  },
+  {
+    "id": "compensation-call-activity",
+    "domain": "bpmn",
+    "topic": "Compensation",
+    "scenario": "A call activity starts a child process that contains compensation handlers. After the child has completed, the parent throws compensation. The handlers in the child are not invoked.",
+    "question": "How do you undo the work of the child process?",
+    "options": [
+      {
+        "text": "Set propagateAllChildVariables = true so that the subscriptions reach the parent",
+        "correct": false,
+        "why": "Compensation subscriptions are not variables."
+      },
+      {
+        "text": "Reference the child tasks through activityRef in the throw event",
+        "correct": false,
+        "why": "activityRef has to point to an activity in the same scope."
+      },
+      {
+        "text": "Replace the throw event by a compensation end event",
+        "correct": false,
+        "why": "Both broadcast within the same scope. Neither enters a child process."
+      },
+      {
+        "text": "Attach a compensation boundary event with a handler to the call activity",
+        "correct": true,
+        "why": "Triggering stops at the call activity. Its own handler, possibly another call activity, undoes the work."
+      }
+    ],
+    "trap": "Compensation works recursively through everything.",
+    "reality": "Completed embedded subprocesses: yes. Child processes: no. The call activity needs its own handler.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/compensation-events/"
+  },
+  {
+    "id": "call-activity-parent-vars",
+    "domain": "bpmn",
+    "topic": "Call activity variables",
+    "scenario": "The parent has the process variables order, customer and internalNotes. The child must receive only orderId.",
+    "code": "<zeebe:calledElement processId=\"ship\"\n  propagateAllParentVariables=\"???\" />\n<zeebe:input source=\"= order.id\" target=\"orderId\" />",
+    "question": "Which value hides the other variables from the child?",
+    "options": [
+      {
+        "text": "false, because then only local variables of the call activity are copied",
+        "correct": true,
+        "why": "The input mapping creates orderId as a local variable of the call activity. With false, only such local variables are copied."
+      },
+      {
+        "text": "true, because the input mapping already restricts what is passed",
+        "correct": false,
+        "why": "Input mappings add, they do not filter. With the default true the child gets orderId plus everything else."
+      },
+      {
+        "text": "false, but then the input mapping is ignored as well",
+        "correct": false,
+        "why": "The mapping is the reason false is useful at all."
+      },
+      {
+        "text": "Either one, child instances always start with an empty scope",
+        "correct": false,
+        "why": "They start with everything from the parent unless you turn it off."
+      }
+    ],
+    "trap": "Once there is an input mapping, only mapped variables are passed.",
+    "reality": "Default is true: all visible variables are copied. Explicit interface = propagateAllParentVariables=\"false\" plus input mappings.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/call-activities/"
+  },
+  {
+    "id": "call-activity-child-vars",
+    "domain": "bpmn",
+    "topic": "Call activity variables",
+    "scenario": "To avoid variable pollution, a developer sets propagateAllChildVariables = false and defines no output mappings. The child calculates trackingId.",
+    "question": "What does the parent see after the call activity completes?",
+    "options": [
+      {
+        "text": "Only trackingId, since it did not exist in the parent before",
+        "correct": false,
+        "why": "Zeebe does not pick new variables. false without a mapping means nothing."
+      },
+      {
+        "text": "No variable from the child at all",
+        "correct": true,
+        "why": "Without propagation and without output mappings, everything the child produced is discarded."
+      },
+      {
+        "text": "All variables of the child, but scoped locally to the call activity",
+        "correct": false,
+        "why": "The local scope is gone as soon as the call activity completes. Nothing remains."
+      },
+      {
+        "text": "An incident, since the attribute requires at least one output mapping",
+        "correct": false,
+        "why": "Nothing is validated here. The data is just missing, and you notice three tasks later."
+      }
+    ],
+    "trap": "false means \"only the important ones\".",
+    "reality": "For selected variables: keep the flag enabled and define output mappings. They take over and only mapped variables come back.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/call-activities/"
+  },
+  {
+    "id": "call-activity-start-event",
+    "domain": "bpmn",
+    "topic": "Call activity",
+    "scenario": "The called process has a none start event and a message start event. A colleague expects the call activity to start at the message start event, as that one contains the validation.",
+    "question": "What happens?",
+    "options": [
+      {
+        "text": "The child starts at both start events",
+        "correct": false,
+        "why": "One call activity, one none start event, one token."
+      },
+      {
+        "text": "The child waits until the matching message is published",
+        "correct": false,
+        "why": "The instance is created and activated right away. No message involved."
+      },
+      {
+        "text": "The child starts at the none start event",
+        "correct": true,
+        "why": "A call activity always uses the none start event. Start events of other types are ignored."
+      },
+      {
+        "text": "An incident, since the called process has more than one start event",
+        "correct": false,
+        "why": "Additional start events of other types are allowed."
+      }
+    ],
+    "trap": "The engine picks a suitable start event.",
+    "reality": "A callable process needs a none start event. Shared logic belongs behind the point where the starts merge.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/call-activities/"
+  },
+  {
+    "id": "mi-empty-collection",
+    "domain": "bpmn",
+    "topic": "Multi-instance",
+    "scenario": "A parallel multi-instance service task has inputCollection = items, outputCollection = results. An instance arrives with items = [].",
+    "question": "What is the outcome?",
+    "options": [
+      {
+        "text": "An incident, since there is nothing to iterate over",
+        "correct": false,
+        "why": "An empty array is valid. null or a non-array would be the incident."
+      },
+      {
+        "text": "One job with item = null is created",
+        "correct": false,
+        "why": "No element, no instance, no job."
+      },
+      {
+        "text": "The task is skipped and results does not exist",
+        "correct": false,
+        "why": "results is written as [], which is convenient for count(results)."
+      },
+      {
+        "text": "The task is skipped and results is an empty array",
+        "correct": true,
+        "why": "An empty collection completes the body immediately. An empty array is propagated as output collection."
+      }
+    ],
+    "trap": "Empty input = error or undefined output.",
+    "reality": "[] completes the body at once, with [] as output. inputCollection must evaluate to an array, so guard against null.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/multi-instance/"
+  },
+  {
+    "id": "mi-output-race",
+    "domain": "bpmn",
+    "topic": "Multi-instance output",
+    "scenario": "A parallel multi-instance call activity collects results with outputElement = output. Each child calculates x, and no output mapping is defined. After the loop, the collection contains only null values.",
+    "question": "What fixes this?",
+    "options": [
+      {
+        "text": "An output mapping on the call activity: x -> output",
+        "correct": true,
+        "why": "output is a local variable of each iteration, and nobody has written to it so far. The mapping fills it and keeps the other child variables out of the parent scope."
+      },
+      {
+        "text": "Sorting results by loopCounter afterwards",
+        "correct": false,
+        "why": "The order is not the problem. The collection is always aligned with the input. The values are missing."
+      },
+      {
+        "text": "A completionCondition that waits for all instances",
+        "correct": false,
+        "why": "Waiting for all is the default. It does not fill output."
+      },
+      {
+        "text": "Renaming x in the child process to results",
+        "correct": false,
+        "why": "Then output is still never written, and every child writes a variable with the name of the collection."
+      }
+    ],
+    "trap": "outputElement finds the result of the child on its own.",
+    "reality": "If outputElement only accesses a variable, it is created locally in each iteration. If it is not updated, null is inserted. Map the result to it.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/multi-instance/"
+  },
+  {
+    "id": "mi-completion-condition",
+    "domain": "bpmn",
+    "topic": "Multi-instance",
+    "scenario": "Five approvers vote in a parallel multi-instance user task. As soon as two have voted, the process should continue.",
+    "code": "completionCondition: = ???",
+    "question": "Which expression is right, and what happens to the open tasks?",
+    "options": [
+      {
+        "text": "= nrOfCompletedInstances >= 2, and the open tasks are terminated",
+        "correct": false,
+        "why": "nrOf... is Camunda 7. In FEEL that name does not exist, and you get null instead of a boolean."
+      },
+      {
+        "text": "= numberOfCompletedInstances >= 2, and the open tasks are terminated",
+        "correct": true,
+        "why": "These properties are available in the completionCondition. If it is true, active instances are terminated and the body completes."
+      },
+      {
+        "text": "= loopCounter >= 2, and the open tasks stay open without effect",
+        "correct": false,
+        "why": "loopCounter is the index of an iteration. If approver 5 votes first, the condition is true after a single vote."
+      },
+      {
+        "text": "= numberOfCompletedInstances >= 2, and the body waits for the open tasks",
+        "correct": false,
+        "why": "If it waited, you would not need a condition."
+      }
+    ],
+    "trap": "The C7 names still work.",
+    "reality": "numberOfInstances, numberOfActiveInstances, numberOfCompletedInstances, numberOfTerminatedInstances. Evaluated each time an instance completes. Only available in this expression.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/multi-instance/"
+  },
+  {
+    "id": "mi-boundary-partial-output",
+    "domain": "bpmn",
+    "topic": "Multi-instance",
+    "scenario": "A multi-instance subprocess processes 100 files and collects results. After 80 files, an interrupting timer boundary event fires. The next task wants to report the 80 results.",
+    "question": "What does it find in results?",
+    "options": [
+      {
+        "text": "The 80 completed results",
+        "correct": false,
+        "why": "The collection lives as a local variable of the body until it completes. It did not complete."
+      },
+      {
+        "text": "An array with 80 results and 20 null values",
+        "correct": false,
+        "why": "Null gaps appear when a completed instance does not set its output element. Not on interruption."
+      },
+      {
+        "text": "Nothing from this run, partial output is not propagated",
+        "correct": true,
+        "why": "When the body is interrupted, its local outputCollection is discarded. To keep partial results, persist them elsewhere."
+      },
+      {
+        "text": "An array with 100 entries, as the timer waits for the running instances",
+        "correct": false,
+        "why": "Interrupting means interrupting. All active instances are terminated."
+      }
+    ],
+    "trap": "The collection is updated continuously, so something must be there.",
+    "reality": "outputCollection reaches the parent scope only when the body completes normally.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/multi-instance/"
+  },
+  {
+    "id": "input-mapping-shadowing",
+    "domain": "bpmn",
+    "topic": "Variable shadowing",
+    "scenario": "A service task has the input mapping = status -> status. The worker completes the job with {\"status\": \"PAID\"}. There is no output mapping. The next gateway still sees the old value \"OPEN\".",
+    "question": "Why?",
+    "options": [
+      {
+        "text": "Job variables are always local to the task and need an output mapping",
+        "correct": false,
+        "why": "Without a local variable of the same name, job results are merged into the process instance. The input mapping is the culprit."
+      },
+      {
+        "text": "The gateway evaluated its condition before the job was completed",
+        "correct": false,
+        "why": "The sequence is strict. The token leaves the task only after completion."
+      },
+      {
+        "text": "The worker should have used setVariables with local = true",
+        "correct": false,
+        "why": "local = true would make it even more local."
+      },
+      {
+        "text": "The input mapping created a local status, and the worker result updated only that",
+        "correct": true,
+        "why": "Propagation walks up and stops at the first scope that already has the variable. That is the task itself, whose scope is discarded on completion."
+      }
+    ],
+    "trap": "Mapping a variable onto itself is harmless.",
+    "reality": "Input mappings create local variables. The same name then swallows the job result. Use another name or add an output mapping.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/variables/"
+  },
+  {
+    "id": "output-mapping-filters",
+    "domain": "bpmn",
+    "topic": "Output mapping",
+    "scenario": "A worker returns {\"status\": \"OK\", \"transactionId\": \"t-789\", \"debug\": {...}}. The task has exactly one output mapping: = status -> paymentStatus.",
+    "question": "Which variables does the process instance gain?",
+    "options": [
+      {
+        "text": "paymentStatus",
+        "correct": true,
+        "why": "As soon as one output mapping exists, job variables stay local and only mapped variables are merged."
+      },
+      {
+        "text": "paymentStatus, transactionId and debug",
+        "correct": false,
+        "why": "Unmapped variables are no longer merged. Mappings replace the default behaviour instead of adding to it."
+      },
+      {
+        "text": "paymentStatus and status",
+        "correct": false,
+        "why": "status remains local to the task and disappears with it."
+      },
+      {
+        "text": "status, transactionId, debug and paymentStatus",
+        "correct": false,
+        "why": "That would be the default merge plus a mapping. It is one or the other."
+      }
+    ],
+    "trap": "A mapping is an additional rename.",
+    "reality": "No output mapping: everything is merged. At least one: only what is mapped.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/variables/"
+  },
+  {
+    "id": "variable-propagation-root",
+    "domain": "bpmn",
+    "topic": "Variable propagation",
+    "scenario": "Inside an embedded subprocess a task completes with {\"c\": 2, \"d\": 3}. The subprocess scope has a local variable c. No mappings are defined, d exists nowhere.",
+    "question": "Where do the values end up?",
+    "options": [
+      {
+        "text": "Both in the subprocess scope, as the task lies inside it",
+        "correct": false,
+        "why": "New variables are not created in the nearest scope. They go all the way to the root."
+      },
+      {
+        "text": "c in the subprocess scope, d in the root scope",
+        "correct": true,
+        "why": "Propagation goes up until a scope has the variable. If none has it, it is created in the root scope, the process instance."
+      },
+      {
+        "text": "Both in the root scope",
+        "correct": false,
+        "why": "c already exists in the subprocess and is updated there."
+      },
+      {
+        "text": "Both in the scope of the task and discarded on completion",
+        "correct": false,
+        "why": "Only with a local variable of that name on the task, or with output mappings."
+      }
+    ],
+    "trap": "New variables stay in the surrounding subprocess.",
+    "reality": "Existing variable: updated in the nearest scope. New variable: created at the root. If it should stay local, create it with an input mapping on the subprocess.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/variables/"
+  },
+  {
+    "id": "event-subprocess-variables",
+    "domain": "bpmn",
+    "topic": "Event subprocess",
+    "scenario": "A failure handler needs the local variables of the subprocess in which the error occurred. The error is thrown inside this subprocess.",
+    "question": "Which construct can read these local variables directly?",
+    "options": [
+      {
+        "text": "An error boundary event on the subprocess",
+        "correct": false,
+        "why": "The boundary event is outside. When it fires, the scope with its local variables is already terminated."
+      },
+      {
+        "text": "Both, as an event subprocess is only another notation for a boundary event",
+        "correct": false,
+        "why": "They behave alike when triggered. They differ in scope, and scope is the question."
+      },
+      {
+        "text": "An error event subprocess inside the subprocess",
+        "correct": true,
+        "why": "It runs inside the scope and can read and change its local variables."
+      },
+      {
+        "text": "Neither. Local variables are only visible to the task that created them",
+        "correct": false,
+        "why": "They are visible in the whole scope in which they are defined, nested scopes included."
+      }
+    ],
+    "trap": "Boundary event and event subprocess are interchangeable.",
+    "reality": "Event subprocess = inside the scope, sees local variables. Boundary event = outside, does not.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/event-subprocesses/"
+  },
+  {
+    "id": "event-subprocess-interrupting",
+    "domain": "bpmn",
+    "topic": "Event subprocess",
+    "scenario": "A process has a non-interrupting message event subprocess, currently active twice, and an interrupting timer event subprocess. The timer fires.",
+    "question": "What happens to the rest?",
+    "options": [
+      {
+        "text": "The main flow is terminated, the two event subprocess instances finish first",
+        "correct": false,
+        "why": "Being event subprocesses does not protect them."
+      },
+      {
+        "text": "The main flow continues, since event subprocesses run independently of it",
+        "correct": false,
+        "why": "That is the non-interrupting variant."
+      },
+      {
+        "text": "The timer is ignored, since another event subprocess is already active",
+        "correct": false,
+        "why": "Several event subprocesses can react independently."
+      },
+      {
+        "text": "Everything in the process scope is terminated, including both message event subprocess instances",
+        "correct": true,
+        "why": "An interrupting event subprocess terminates all active instances of its containing scope. Other event subprocesses are no exception."
+      }
+    ],
+    "trap": "Event subprocesses do not affect each other.",
+    "reality": "Interrupting: clears the complete containing scope and can fire once. Non-interrupting: any number of times. The scope completes only after triggered event subprocesses are done.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/event-subprocesses/"
+  },
+  {
+    "id": "execution-listener-scope",
+    "domain": "bpmn",
+    "topic": "Execution listener",
+    "scenario": "A start execution listener on an exclusive gateway loads the customer rating and completes its job with {\"rating\": \"A\"}. The gateway conditions use rating. A later task also wants to read rating, but finds null.",
+    "question": "What is the explanation?",
+    "options": [
+      {
+        "text": "Variables of a start listener are local to the element",
+        "correct": true,
+        "why": "The gateway sees rating, and with the gateway the variable disappears. To keep rating, load it before the gateway, for example in an end listener of the previous task. Gateways support no end listener."
+      },
+      {
+        "text": "Listeners on gateways run only after the conditions were evaluated",
+        "correct": false,
+        "why": "Start listeners run before expressions are evaluated. That is why the gateway decision worked."
+      },
+      {
+        "text": "Listener jobs cannot write variables, the gateway used a cached value",
+        "correct": false,
+        "why": "They can, and there is no such cache."
+      },
+      {
+        "text": "Execution listeners on gateways are not supported in Camunda 8",
+        "correct": false,
+        "why": "They are supported, and computing routing data is one of the documented use cases."
+      }
+    ],
+    "trap": "Listener variables behave like job variables.",
+    "reality": "Start listener: variables local to the element. End listener: propagated to the parent scope. Listeners are blocking jobs, executed in model order.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/execution-listeners/"
+  },
+  {
+    "id": "execution-listener-error",
+    "domain": "bpmn",
+    "topic": "Execution listener",
+    "scenario": "A team moves validation into a start execution listener and wants it to throw the BPMN error INVALID for the boundary event of the task.",
+    "question": "What do you tell them?",
+    "options": [
+      {
+        "text": "It works only if the listener has retries = 0",
+        "correct": false,
+        "why": "Retries affect failures, not errors."
+      },
+      {
+        "text": "Throwing a BPMN error from an execution listener job is not supported",
+        "correct": true,
+        "why": "Listener jobs can complete or fail. Business errors belong into the task or into a separate validation step."
+      },
+      {
+        "text": "It works only for end listeners, since the boundary event is not active before",
+        "correct": false,
+        "why": "No execution listener can do it, regardless of the event type."
+      },
+      {
+        "text": "It works, but only an event subprocess can catch the error",
+        "correct": false,
+        "why": "There is nothing to catch, because it cannot be thrown."
+      }
+    ],
+    "trap": "A listener is a job, so it can do everything a job can.",
+    "reality": "Execution listener jobs: complete or fail (retries, then incident). No throwError.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/execution-listeners/"
+  },
+  {
+    "id": "message-throw-is-a-job",
+    "domain": "bpmn",
+    "topic": "Message throw event",
+    "scenario": "Process A has an intermediate message throw event, process B a message catch event with the same message name. After deployment, A hangs at the throw event.",
+    "question": "Why?",
+    "options": [
+      {
+        "text": "Process B had no open subscription, so the throw event waits for a receiver",
+        "correct": false,
+        "why": "Throw events do not wait for receivers. This one waits for a job completion."
+      },
+      {
+        "text": "The correlation key of the throw event does not match B",
+        "correct": false,
+        "why": "Nothing was published, so there was no matching either."
+      },
+      {
+        "text": "The throw event creates a job, and no worker handles it",
+        "correct": true,
+        "why": "Message throw events and send tasks behave like service tasks. Zeebe does not correlate anything itself. A worker or connector has to publish."
+      },
+      {
+        "text": "Both processes must be in the same collaboration for messages to flow",
+        "correct": false,
+        "why": "Pools and message flows are documentation. They do not transport anything."
+      }
+    ],
+    "trap": "Message throw plus message catch = connected.",
+    "reality": "In Zeebe a message throw event is a job. Signal throw events are the ones the engine broadcasts itself.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/message-events/"
+  },
+  {
+    "id": "receive-task-vs-catch",
+    "domain": "bpmn",
+    "topic": "Receive task",
+    "scenario": "A process waits for a delivery confirmation. If it does not arrive within two days, a reminder is needed while the process keeps waiting.",
+    "question": "Which model is the simplest that works in Zeebe?",
+    "options": [
+      {
+        "text": "Intermediate message catch event with a non-interrupting timer boundary event",
+        "correct": false,
+        "why": "Boundary events attach to activities. A catch event is an event."
+      },
+      {
+        "text": "Event-based gateway with a message and a timer catch event",
+        "correct": false,
+        "why": "Whoever fires first wins. After the timer, nobody waits for the message any more."
+      },
+      {
+        "text": "Receive task behind an event-based gateway, with a timer as second path",
+        "correct": false,
+        "why": "Zeebe does not allow receive tasks there. And the gateway would decide for one path only."
+      },
+      {
+        "text": "Receive task with a non-interrupting timer boundary event",
+        "correct": true,
+        "why": "A receive task waits for a message like a catch event, and additionally accepts boundary events."
+      }
+    ],
+    "trap": "Receive task and message catch event are identical.",
+    "reality": "Same waiting behaviour, different context: receive task for boundary events, catch event for event-based gateways.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/receive-tasks/"
+  },
+  {
+    "id": "manual-task",
+    "domain": "bpmn",
+    "topic": "Manual task",
+    "scenario": "A warehouse process models \"Pack parcel\" as a manual task. The team wonders why the parcel is reported as shipped 4 ms after the order came in.",
+    "question": "What did they get wrong?",
+    "options": [
+      {
+        "text": "A manual task is a pass-through, the engine does not wait",
+        "correct": true,
+        "why": "It documents work outside the engine. If the process should wait for a human, use a user task."
+      },
+      {
+        "text": "A manual task needs a job worker of type io.camunda.zeebe:userTask",
+        "correct": false,
+        "why": "That type belongs to job-based user tasks. Manual tasks create no job."
+      },
+      {
+        "text": "A manual task must be confirmed in Tasklist, which someone did automatically",
+        "correct": false,
+        "why": "It never shows up in Tasklist."
+      },
+      {
+        "text": "A manual task waits only if an assignee is defined",
+        "correct": false,
+        "why": "It knows no assignee."
+      }
+    ],
+    "trap": "Manual task = user task without a form.",
+    "reality": "Manual tasks have no execution semantics: no job, no task, no waiting.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/manual-tasks/"
+  },
+  {
+    "id": "script-task-feel",
+    "domain": "bpmn",
+    "topic": "Script task",
+    "scenario": "A migrated Camunda 7 model contains a script task with inline Groovy. You want to run it in Camunda 8 without additional infrastructure.",
+    "question": "What are your options?",
+    "options": [
+      {
+        "text": "Keep Groovy and set scriptFormat = \"groovy\", the broker has a script engine",
+        "correct": false,
+        "why": "No business code runs in the broker. Only FEEL is evaluated there."
+      },
+      {
+        "text": "Rewrite the script as a FEEL expression with a result variable",
+        "correct": true,
+        "why": "The built-in script task evaluates FEEL in the engine. Anything else is a job that needs a worker."
+      },
+      {
+        "text": "Switch the script to JavaScript, which Zeebe supports natively",
+        "correct": false,
+        "why": "Not natively. Only through the job worker implementation."
+      },
+      {
+        "text": "Put the Groovy code into a task header, the gateway executes it",
+        "correct": false,
+        "why": "Headers are static metadata for a worker. Somebody still has to execute the code."
+      }
+    ],
+    "trap": "Script tasks run scripts, so any language will do.",
+    "reality": "Script task = FEEL in the engine, or a job for your own worker. If FEEL cannot be evaluated, you get an incident.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/script-tasks/"
+  },
+  {
+    "id": "timer-late",
+    "domain": "bpmn",
+    "topic": "Timer precision",
+    "scenario": "An SLA depends on an intermediate timer catch event with PT30S. In a load test the timer fires after 34 seconds.",
+    "question": "What does Zeebe guarantee?",
+    "options": [
+      {
+        "text": "Accuracy of one second, so this is a bug",
+        "correct": false,
+        "why": "There is no upper limit for the delay."
+      },
+      {
+        "text": "The due date is met, if the partition has a leader",
+        "correct": false,
+        "why": "A leader is necessary, not sufficient. It also has to get around to it."
+      },
+      {
+        "text": "Never too early, but possibly later than due",
+        "correct": true,
+        "why": "Zeebe is asynchronous. Under load a timer may fire late, but never before its due date."
+      },
+      {
+        "text": "On average 30 seconds, with deviations in both directions",
+        "correct": false,
+        "why": "Never early."
+      }
+    ],
+    "trap": "PT30S means 30 seconds.",
+    "reality": "Timers are a lower bound. Hard real-time requirements do not belong into a workflow engine.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/timer-events/"
+  },
+  {
+    "id": "lanes-no-semantics",
+    "domain": "bpmn",
+    "topic": "Pools & lanes",
+    "scenario": "A user task sits in the lane \"Finance\" of the pool \"Company\". Nothing else is configured for assignment. After go-live, the finance team asks why the task is not assigned to them.",
+    "question": "What is the reason?",
+    "options": [
+      {
+        "text": "Lanes need the group ID from Identity as their name, \"Finance\" was misspelled",
+        "correct": false,
+        "why": "No spelling helps. The engine does not evaluate lanes for assignment."
+      },
+      {
+        "text": "Lanes only work if the pool is marked as executable",
+        "correct": false,
+        "why": "isExecutable makes the process deployable. Lanes remain without effect."
+      },
+      {
+        "text": "Lanes are applied only to job worker-based user tasks",
+        "correct": false,
+        "why": "Not there either."
+      },
+      {
+        "text": "Lanes are documentation, assignment needs assignee or candidateGroups",
+        "correct": true,
+        "why": "Zeebe takes assignment only from the assignment definition of the task. The lane name is a drawing."
+      }
+    ],
+    "trap": "The lane decides who gets the task.",
+    "reality": "Pools and lanes structure the diagram. Responsibilities belong into assignee, candidateUsers and candidateGroups.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/user-tasks/"
+  }
+]

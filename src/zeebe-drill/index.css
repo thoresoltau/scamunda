@@ -1,0 +1,198 @@
+@import "tailwindcss" source("./");
+
+@media (prefers-reduced-motion: no-preference) {
+  @view-transition {
+    navigation: auto;
+  }
+}
+
+:root {
+  color-scheme: dark;
+
+  /* Nordic Petrol / Glacier Cyan palette (#1E3133, #4F6163, #7A9396, #7BC0C9, #67EBFC) */
+  --bg-canvas: #1e3133;
+  --bg-recessed: #162628;
+  --bg-surface: #253b3e;
+  --bg-elevated: #2e484c;
+  --bg-hover: #375559;
+
+  --slate-mid: #4f6163;
+  --slate-mist: #7a9396;
+  --glacier-teal: #7bc0c9;
+  --ice-cyan: #67ebfc;
+
+  --border-subtle: rgba(123, 192, 201, 0.18);
+  --border-strong: rgba(123, 192, 201, 0.34);
+
+  --text-primary: #eef6f7;
+  --text-secondary: #b6cccf;
+  --text-muted: #8ea6a9;
+
+  --accent-cyan: #67ebfc;
+  --accent-emerald: #2dd4a2;
+  --accent-amber: #f5b942;
+  --accent-rose: #fb7185;
+  --accent-violet: #c4b5fd;
+
+  --scrollbar-track: #18282a;
+  --scrollbar-thumb: #4f6163;
+
+  accent-color: var(--ice-cyan);
+  scrollbar-color: var(--scrollbar-thumb) var(--scrollbar-track);
+  scrollbar-width: thin;
+
+  font-family: ui-sans-serif, -apple-system, BlinkMacSystemFont, "Segoe UI", Inter, Roboto, sans-serif;
+  -webkit-font-smoothing: antialiased;
+  -moz-osx-font-smoothing: grayscale;
+}
+
+@supports not (scrollbar-color: auto) {
+  :root {
+    scrollbar-width: auto;
+  }
+  ::-webkit-scrollbar {
+    width: 8px;
+    height: 8px;
+  }
+  ::-webkit-scrollbar-track {
+    background: var(--scrollbar-track);
+  }
+  ::-webkit-scrollbar-thumb {
+    background: var(--scrollbar-thumb);
+    border-radius: 4px;
+  }
+}
+
+html,
+body {
+  margin: 0;
+  padding: 0;
+  background-color: var(--bg-canvas);
+  background-image:
+    radial-gradient(ellipse 85% 50% at 50% -12%, rgba(103, 235, 252, 0.14), transparent 65%),
+    radial-gradient(ellipse 55% 40% at 92% 6%, rgba(123, 192, 201, 0.13), transparent 60%),
+    radial-gradient(ellipse 60% 45% at 8% 95%, rgba(79, 97, 99, 0.28), transparent 65%);
+  background-attachment: fixed;
+  color: var(--text-primary);
+  min-height: 100dvh;
+}
+
+/* Elevated Petrol-Slate glass surfaces with soft Glacier-Teal edge sheen */
+.surface-card {
+  background: linear-gradient(180deg, rgba(123, 192, 201, 0.08) 0%, rgba(30, 49, 51, 0.25) 100%), #253b3e;
+  border: 1px solid rgba(123, 192, 201, 0.2);
+  box-shadow:
+    inset 0 1px 0 rgba(103, 235, 252, 0.09),
+    0 12px 32px -14px rgba(10, 20, 22, 0.55);
+}
+
+.surface-card-interactive {
+  background: linear-gradient(180deg, rgba(123, 192, 201, 0.085) 0%, rgba(30, 49, 51, 0.22) 100%), #253b3e;
+  border: 1px solid rgba(123, 192, 201, 0.2);
+  box-shadow:
+    inset 0 1px 0 rgba(103, 235, 252, 0.09),
+    0 10px 26px -14px rgba(10, 20, 22, 0.5);
+  transition:
+    transform 160ms cubic-bezier(0.22, 1, 0.36, 1),
+    border-color 160ms ease,
+    background-color 160ms ease,
+    box-shadow 160ms ease;
+}
+
+.surface-card-interactive:hover {
+  transform: translateY(-2px);
+  border-color: rgba(103, 235, 252, 0.45);
+  background: linear-gradient(180deg, rgba(103, 235, 252, 0.1) 0%, rgba(46, 72, 76, 0.35) 100%), #2b4447;
+  box-shadow:
+    inset 0 1px 0 rgba(103, 235, 252, 0.16),
+    0 18px 34px -14px rgba(10, 20, 22, 0.65);
+}
+
+code,
+pre,
+kbd,
+.font-mono {
+  font-family: "JetBrains Mono", ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+/* Accessible focus rings */
+:where(a:any-link, button, input, textarea, select, [tabindex="0"]):focus-visible {
+  outline: 2px solid var(--ice-cyan);
+  outline-offset: 2px;
+}
+
+/* Native <dialog> top-layer scroll containment & styling */
+dialog:modal {
+  margin: auto; /* Tailwind preflight resets it to 0 */
+  overscroll-behavior: contain;
+  background-color: var(--bg-surface);
+  color: var(--text-primary);
+  border: 1px solid var(--border-strong);
+  border-radius: 14px;
+  padding: 0;
+  max-width: min(720px, calc(100vw - 2rem));
+  max-height: calc(100dvh - 3rem);
+  box-shadow: 0 24px 80px rgba(10, 20, 22, 0.72);
+}
+
+dialog::backdrop {
+  background: rgba(17, 29, 31, 0.72);
+  backdrop-filter: blur(5px);
+  overflow: hidden;
+  overscroll-behavior: contain;
+}
+
+/* Visually hidden utility (Modern Web Guidance) */
+.visually-hidden:where(:not(:focus-within, :active)) {
+  position: absolute !important;
+  clip-path: inset(50%) !important;
+  overflow: hidden !important;
+  width: 1px !important;
+  height: 1px !important;
+  margin: -1px !important;
+  padding: 0 !important;
+  border: 0 !important;
+  white-space: nowrap !important;
+}
+
+.skip-link:focus {
+  position: fixed;
+  top: 0.75rem;
+  left: 0.75rem;
+  z-index: 100;
+  padding: 0.5rem 0.875rem;
+  background: var(--ice-cyan);
+  color: #162628;
+  font-weight: 600;
+  border-radius: 6px;
+  text-decoration: none;
+}
+
+/* Subtle kbd pill */
+kbd {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  min-width: 1.4rem;
+  height: 1.35rem;
+  padding: 0 0.35rem;
+  font-size: 0.7rem;
+  font-weight: 600;
+  line-height: 1;
+  color: #e2f2f4;
+  background: #334a4d;
+  border: 1px solid rgba(123, 192, 201, 0.32);
+  border-bottom-width: 2px;
+  border-radius: 4px;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after {
+    animation-duration: 0.01ms !important;
+    animation-iteration-count: 1 !important;
+    transition-duration: 0.01ms !important;
+    scroll-behavior: auto !important;
+  }
+}

@@ -1,0 +1,898 @@
+[
+  {
+    "id": "job-timeout-duplicate",
+    "domain": "workers",
+    "topic": "Job timeout",
+    "scenario": "A worker charges credit cards with a job timeout of 30 s. The payment provider needs 45 s today. The worker is healthy and finally sends completeJob.",
+    "question": "What has happened in the meantime?",
+    "options": [
+      {
+        "text": "The job became available again and another worker may have charged a second time",
+        "correct": true,
+        "why": "After the timeout the lock is released. Delivery is at least once, so the handler must be idempotent, for example with the job key as an idempotency key."
+      },
+      {
+        "text": "Nothing, as the lock is extended while the worker is connected",
+        "correct": false,
+        "why": "There is no heartbeat. You would have to update the job timeout yourself."
+      },
+      {
+        "text": "The job failed and its retries were reduced by one",
+        "correct": false,
+        "why": "A timeout does not change the remaining retries."
+      },
+      {
+        "text": "The job failed and created an incident because of the timeout",
+        "correct": false,
+        "why": "Timeouts create no incidents. A job can time out forever without anybody noticing."
+      }
+    ],
+    "trap": "A timeout is treated like a failure.",
+    "reality": "Timeout = lock expires, job is handed out again, retries unchanged. The first completion wins, the other one is rejected with NOT_FOUND.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/job-workers/"
+  },
+  {
+    "id": "job-late-complete",
+    "domain": "workers",
+    "topic": "Job timeout",
+    "scenario": "Worker A exceeds the job timeout, worker B takes over the job and completes it. Two seconds later, A sends completeJob for the same job key with different variables.",
+    "question": "What does A get?",
+    "options": [
+      {
+        "text": "Success, since completing is idempotent",
+        "correct": false,
+        "why": "The command is not idempotent. Only one completion succeeds."
+      },
+      {
+        "text": "A NOT_FOUND rejection, its variables are lost",
+        "correct": true,
+        "why": "The job no longer exists after B completed it. A has to treat this as a normal case and not as a disaster."
+      },
+      {
+        "text": "Success, and the variables are merged into the instance",
+        "correct": false,
+        "why": "The token has moved on long ago. Nothing is merged afterwards."
+      },
+      {
+        "text": "A DEADLINE_EXCEEDED, and the instance is rolled back",
+        "correct": false,
+        "why": "Zeebe rolls nothing back here."
+      }
+    ],
+    "trap": "Completing twice does no harm.",
+    "reality": "Side effects happen twice, completions happen once. NOT_FOUND on completion often means: somebody was faster.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/job-workers/"
+  },
+  {
+    "id": "fail-job-retries",
+    "domain": "workers",
+    "topic": "Retries",
+    "scenario": "A service task is configured with 3 retries. The handler catches every exception and calls failJob with retries = 3 \"as configured\".",
+    "question": "What happens with a permanently broken job?",
+    "options": [
+      {
+        "text": "It is retried twice, then an incident is created",
+        "correct": false,
+        "why": "If the engine did the counting. It does not for an explicit failJob."
+      },
+      {
+        "text": "It is retried three times per worker instance",
+        "correct": false,
+        "why": "There is no counter per worker."
+      },
+      {
+        "text": "It is retried forever and never creates an incident",
+        "correct": true,
+        "why": "The worker sets the remaining retries. Always sending 3 means never reaching 0. Right: job.getRetries() - 1."
+      },
+      {
+        "text": "It is rejected, since retries may only decrease",
+        "correct": false,
+        "why": "Zeebe accepts any value."
+      }
+    ],
+    "trap": "Zeebe counts down by itself.",
+    "reality": "failJob(retries) sets the new value. Zero or less: incident. Forget to count down and you have built an endless loop.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/job-workers/"
+  },
+  {
+    "id": "fail-job-backoff",
+    "domain": "workers",
+    "topic": "Retry backoff",
+    "scenario": "An external system is down for 2 minutes. A worker fails its jobs correctly with retries - 1. After a few seconds, 800 incidents are in Operate.",
+    "question": "What is missing?",
+    "options": [
+      {
+        "text": "A longer job timeout",
+        "correct": false,
+        "why": "The timeout matters for workers that do not respond. These respond quickly, with an error."
+      },
+      {
+        "text": "A higher maxJobsToActivate",
+        "correct": false,
+        "why": "Then you burn your retries in larger batches."
+      },
+      {
+        "text": "An error boundary event for each of the tasks",
+        "correct": false,
+        "why": "An outage is hardly a business decision here. A BPMN error would only move the problem."
+      },
+      {
+        "text": "A retry backoff in the fail command",
+        "correct": true,
+        "why": "Without one, the job is available again immediately. Three retries are used up in milliseconds."
+      }
+    ],
+    "trap": "Retries have a built-in waiting time.",
+    "reality": "failJob without retryBackOff = immediate retry. For outages, always set a backoff, ideally an increasing one.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/job-workers/"
+  },
+  {
+    "id": "fail-job-variables",
+    "domain": "workers",
+    "topic": "failJob with variables",
+    "scenario": "A worker fails a job and passes {\"failedRows\": [17, 23]}. The next attempt is successful and completes without variables. The following task reads failedRows.",
+    "question": "What does the following task see?",
+    "options": [
+      {
+        "text": "null, the variable was local to the failed task",
+        "correct": true,
+        "why": "failJob creates variables in the local scope of the task. They help with the retry and the incident analysis, then they disappear with the scope."
+      },
+      {
+        "text": "[17, 23], since variables are always propagated upwards",
+        "correct": false,
+        "why": "That applies to completing a job."
+      },
+      {
+        "text": "[], since a successful completion resets the value",
+        "correct": false,
+        "why": "Nobody resets anything."
+      },
+      {
+        "text": "An incident, since failJob cannot transport variables",
+        "correct": false,
+        "why": "It can. They just do not go far."
+      }
+    ],
+    "trap": "Variables behave the same for fail and complete.",
+    "reality": "completeJob: propagated to higher scopes. failJob: local to the task. Useful for partial progress between attempts.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/job-workers/"
+  },
+  {
+    "id": "max-jobs-timeout",
+    "domain": "workers",
+    "topic": "maxJobsToActivate",
+    "scenario": "A single-threaded worker activates 60 jobs at once with a timeout of 60 s. Each job needs 2 s. Many jobs are processed twice.",
+    "question": "Why?",
+    "options": [
+      {
+        "text": "The timeout applies to the whole batch, which is rejected completely",
+        "correct": false,
+        "why": "Each job has its own lock."
+      },
+      {
+        "text": "The timeout runs from activation, also for jobs waiting in the worker",
+        "correct": true,
+        "why": "Job 31 starts after 60 s, when its lock has just expired. Reduce the batch, increase the timeout, or add threads."
+      },
+      {
+        "text": "The broker distributes activated jobs to several workers for safety",
+        "correct": false,
+        "why": "An activated job is given to exactly one worker until the timeout is over."
+      },
+      {
+        "text": "More than 32 activated jobs per worker are not allowed",
+        "correct": false,
+        "why": "There is no such limit."
+      }
+    ],
+    "trap": "The timeout starts when the handler starts.",
+    "reality": "Rule of thumb: maxJobs x duration / threads must be clearly below the timeout.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/job-workers/"
+  },
+  {
+    "id": "long-polling-timeout",
+    "domain": "workers",
+    "topic": "Long polling",
+    "scenario": "A self-written client calls ActivateJobs with requestTimeout = 0 and expects an immediate response if no jobs are available. Instead, the call hangs for about 10 seconds.",
+    "question": "Which value switches long polling off for this request?",
+    "options": [
+      {
+        "text": "1, as the smallest possible timeout",
+        "correct": false,
+        "why": "Then you wait one millisecond and still use long polling."
+      },
+      {
+        "text": "None, long polling can only be disabled in the gateway",
+        "correct": false,
+        "why": "It can be disabled there for everyone, or per request with a negative value."
+      },
+      {
+        "text": "A negative value, for example -1",
+        "correct": true,
+        "why": "0 means \"use the default of the gateway\", 10 s. Less than 0 means: respond immediately."
+      },
+      {
+        "text": "null, which switches to short polling",
+        "correct": false,
+        "why": "null is no value for this field and ends up as the default."
+      }
+    ],
+    "trap": "0 = do not wait.",
+    "reality": "requestTimeout: > 0 = wait that long, 0 = gateway default, < 0 = no long polling. The client deadline has to be longer than the poll.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/job-workers/"
+  },
+  {
+    "id": "job-streaming-backlog",
+    "domain": "workers",
+    "topic": "Job streaming",
+    "scenario": "For lower latency, a custom client uses only StreamActivatedJobs and no polling. New jobs arrive quickly. The 5,000 jobs created before the worker started are never processed.",
+    "question": "Why?",
+    "options": [
+      {
+        "text": "Streaming delivers from newest to oldest, the backlog comes last",
+        "correct": false,
+        "why": "The order is not the reason. The backlog does not come at all."
+      },
+      {
+        "text": "The stream was opened with too small a timeout",
+        "correct": false,
+        "why": "The timeout affects the lock of delivered jobs."
+      },
+      {
+        "text": "The jobs expired before the worker started",
+        "correct": false,
+        "why": "Jobs without a worker do not expire. They wait."
+      },
+      {
+        "text": "Streaming pushes only newly activatable jobs, the backlog needs polling",
+        "correct": true,
+        "why": "Jobs without a registered stream go to the backlog, and only ActivateJobs drains it. That is why the official Java worker does both."
+      }
+    ],
+    "trap": "Streaming replaces polling.",
+    "reality": "Streaming and polling are separate delivery paths. Push for new jobs, poll for the backlog and for returned jobs.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/job-workers/"
+  },
+  {
+    "id": "job-streaming-protocol",
+    "domain": "workers",
+    "topic": "REST vs. gRPC",
+    "scenario": "A firewall allows only HTTP/1.1 to port 8080 of the orchestration cluster. Which function do you lose?",
+    "question": "What is not possible?",
+    "options": [
+      {
+        "text": "Job streaming",
+        "correct": true,
+        "why": "It exists only over gRPC, which requires HTTP/2, by default on port 26500. Everything else works with REST."
+      },
+      {
+        "text": "Activating jobs with long polling",
+        "correct": false,
+        "why": "POST /v2/jobs/activation supports long polling."
+      },
+      {
+        "text": "Deploying resources and publishing messages",
+        "correct": false,
+        "why": "Both are available in REST."
+      },
+      {
+        "text": "Searching process instances",
+        "correct": false,
+        "why": "It is the other way round: search exists only in REST."
+      }
+    ],
+    "trap": "Workers need gRPC.",
+    "reality": "REST is the default and can do almost everything. Only job streaming is exclusive to gRPC, while queries, user task operations and identity management, for example, exist only in REST.",
+    "ref": "https://docs.camunda.io/docs/8.8/apis-tools/choose-between-rest-and-grpc/"
+  },
+  {
+    "id": "rest-eventual-consistency",
+    "domain": "workers",
+    "topic": "Orchestration Cluster API",
+    "scenario": "An integration test creates an instance through POST /v2/process-instances and immediately looks it up through POST /v2/process-instances/search. Sometimes the result is empty.",
+    "question": "What is the cause?",
+    "options": [
+      {
+        "text": "The create call responds before the engine has accepted the command",
+        "correct": false,
+        "why": "The response contains the key, so the instance exists."
+      },
+      {
+        "text": "Search reads exported data that lags behind the engine",
+        "correct": true,
+        "why": "Search endpoints query the secondary storage, which the exporter fills asynchronously. Wait with a timeout, do not assume."
+      },
+      {
+        "text": "The search went to another gateway without this session",
+        "correct": false,
+        "why": "Gateways are stateless. There is no session."
+      },
+      {
+        "text": "The search finds completed instances only",
+        "correct": false,
+        "why": "It finds active ones too, once they have been exported."
+      }
+    ],
+    "trap": "One API, one state.",
+    "reality": "Commands go to the engine, queries read from secondary storage. Read-your-own-writes is not guaranteed.",
+    "ref": "https://docs.camunda.io/docs/8.8/apis-tools/orchestration-cluster-api-rest/orchestration-cluster-api-rest-data-fetching/"
+  },
+  {
+    "id": "rest-keys-strings",
+    "domain": "workers",
+    "topic": "Record keys",
+    "scenario": "A JavaScript front end converts processInstanceKey to a Number. In the test cluster with one partition, everything works. In production with 8 partitions, some links open nothing.",
+    "question": "What is the explanation?",
+    "options": [
+      {
+        "text": "Keys are unique per partition only, so there are collisions",
+        "correct": false,
+        "why": "The ranges of the partitions do not overlap."
+      },
+      {
+        "text": "The gateway reaches only those partitions whose leader is local",
+        "correct": false,
+        "why": "Every gateway reaches all partitions."
+      },
+      {
+        "text": "Keys contain the partition ID in the upper bits and exceed the safe integer range",
+        "correct": true,
+        "why": "From partition 4 on, keys are larger than 2^53 - 1. The REST API returns strings for a reason. Leave them alone."
+      },
+      {
+        "text": "Keys are reassigned when the leader of a partition changes",
+        "correct": false,
+        "why": "A key never changes."
+      }
+    ],
+    "trap": "A key is a number, so Number is fine.",
+    "reality": "Keys are 64-bit: 13 bits partition, 51 bits counter. Opaque strings in JavaScript, long in Java, and never sort by them across partitions.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/zeebe/technical-concepts/partitions/"
+  },
+  {
+    "id": "partition-of-instance",
+    "domain": "workers",
+    "topic": "Partitions",
+    "scenario": "To speed up a single instance with 20 parallel branches, a colleague wants to increase the partition count from 1 to 8.",
+    "question": "What do you reply?",
+    "options": [
+      {
+        "text": "It helps, as each parallel branch gets its own partition",
+        "correct": false,
+        "why": "Parallel gateways create concurrency, not distribution."
+      },
+      {
+        "text": "It helps, provided the replication factor is increased too",
+        "correct": false,
+        "why": "Followers replicate. They do not process."
+      },
+      {
+        "text": "It does not help, as partitions only serve fault tolerance",
+        "correct": false,
+        "why": "That is the job of replication. Partitions are for scaling."
+      },
+      {
+        "text": "It does not help, an instance is processed on one partition only",
+        "correct": true,
+        "why": "Partitions scale the number of instances. All records of one instance are in one stream, processed sequentially."
+      }
+    ],
+    "trap": "More partitions make everything faster.",
+    "reality": "Partition = shard for instances. The long part is the work in the workers anyway, and that already runs in parallel.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/zeebe/technical-concepts/partitions/"
+  },
+  {
+    "id": "partition-selection",
+    "domain": "workers",
+    "topic": "Partitions",
+    "scenario": "A process is started both through the create command and through a message start event. All messages carry the same correlation key \"default\". One partition is overloaded.",
+    "question": "Which starts are responsible?",
+    "options": [
+      {
+        "text": "The message starts, since the correlation key determines the partition",
+        "correct": true,
+        "why": "Same key, same partition. The instance is created where the message was published. Use distributing keys."
+      },
+      {
+        "text": "The create commands, since they always go to partition 1",
+        "correct": false,
+        "why": "The gateway distributes them round robin. Partition 1 is where timer start events create their instances."
+      },
+      {
+        "text": "Both, since a process definition belongs to one partition",
+        "correct": false,
+        "why": "Definitions are distributed to all partitions."
+      },
+      {
+        "text": "Neither, the leader moves instances to balance the load",
+        "correct": false,
+        "why": "An instance stays on its partition until it ends."
+      }
+    ],
+    "trap": "Zeebe always balances the load.",
+    "reality": "create: round robin. Message: hash of the correlation key. Timer start: partition 1.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/zeebe/technical-concepts/partitions/"
+  },
+  {
+    "id": "replication-quorum",
+    "domain": "workers",
+    "topic": "Raft",
+    "scenario": "A cluster has 4 brokers, 4 partitions and replication factor 4. Someone claims that it survives the loss of 2 brokers.",
+    "question": "What is correct?",
+    "options": [
+      {
+        "text": "It survives the loss of two, as half of the replicas is enough",
+        "correct": false,
+        "why": "A majority of replicas is needed. Two of four is none."
+      },
+      {
+        "text": "It survives the loss of one, the same as with factor 3",
+        "correct": true,
+        "why": "With 4 replicas the quorum is 3. An even factor gives no additional tolerance over the next lower odd one, only more work."
+      },
+      {
+        "text": "It survives the loss of three, as one replica has all the data",
+        "correct": false,
+        "why": "It has the data, but cannot get a quorum."
+      },
+      {
+        "text": "It survives no loss, as each partition needs all replicas",
+        "correct": false,
+        "why": "Then replication would be rather pointless."
+      }
+    ],
+    "trap": "More replicas, more tolerance.",
+    "reality": "Majority = floor(n/2) + 1. Factor 3 tolerates 1 failure, 5 tolerates 2. Choose odd numbers.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/zeebe/technical-concepts/clustering/"
+  },
+  {
+    "id": "leader-distribution",
+    "domain": "workers",
+    "topic": "Raft",
+    "scenario": "After a rolling restart, one broker runs at 90 % CPU and the two others at 10 %. All partitions are healthy.",
+    "question": "What has happened?",
+    "options": [
+      {
+        "text": "The other brokers lost their data and are replicating it",
+        "correct": false,
+        "why": "Then the partitions would not be healthy."
+      },
+      {
+        "text": "The gateway sends all requests to the broker that started first",
+        "correct": false,
+        "why": "The gateway sends requests to the leader of the partition in question."
+      },
+      {
+        "text": "One broker became leader of most partitions, and only leaders process",
+        "correct": true,
+        "why": "Elections are independent for each partition, nobody balances them. Self-managed has the rebalancing API for this."
+      },
+      {
+        "text": "The exporters run on this broker only",
+        "correct": false,
+        "why": "Exporting happens per partition, with the leader. That follows the distribution, it does not cause it."
+      }
+    ],
+    "trap": "Leadership is distributed evenly automatically.",
+    "reality": "Followers replicate, leaders work. Uneven leadership is healthy but slow.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/zeebe/technical-concepts/clustering/"
+  },
+  {
+    "id": "exporter-lag",
+    "domain": "workers",
+    "topic": "Exporters",
+    "scenario": "Elasticsearch is unavailable for 10 minutes. Operate shows no changes. Is the process execution affected?",
+    "question": "What is the most accurate answer?",
+    "options": [
+      {
+        "text": "Processing stops immediately, as the state is in Elasticsearch",
+        "correct": false,
+        "why": "The state of running instances is in the broker."
+      },
+      {
+        "text": "Processing continues, and the data of these 10 minutes is missing in Operate later",
+        "correct": false,
+        "why": "The exporter continues where it stopped. Nothing is skipped."
+      },
+      {
+        "text": "Processing continues without any risk, as exporters are fully decoupled",
+        "correct": false,
+        "why": "Decoupled in time, not in disk space."
+      },
+      {
+        "text": "Processing continues at first, and the unexported records pile up in the log",
+        "correct": true,
+        "why": "Operate reads exported data. Records that have not been exported cannot be removed, so disks fill up, and flow control may slow things down."
+      }
+    ],
+    "trap": "Elasticsearch is the database of Zeebe.",
+    "reality": "Primary state: broker. Elasticsearch or OpenSearch: secondary storage for Operate, Tasklist and queries. Outage = stale view first, full disk later.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/zeebe/technical-concepts/architecture/"
+  },
+  {
+    "id": "backpressure",
+    "domain": "workers",
+    "topic": "Backpressure",
+    "scenario": "Under load, a client sometimes gets RESOURCE_EXHAUSTED when creating instances.",
+    "question": "What is the right reaction?",
+    "options": [
+      {
+        "text": "Retry with exponential backoff, and reduce load if it persists",
+        "correct": true,
+        "why": "The broker rejects requests it cannot process with acceptable latency. Nothing is broken, it is just full."
+      },
+      {
+        "text": "Increase the request timeout",
+        "correct": false,
+        "why": "The request was rejected at once. Waiting longer changes nothing."
+      },
+      {
+        "text": "Retry immediately in a tight loop until it works",
+        "correct": false,
+        "why": "You are now part of the problem."
+      },
+      {
+        "text": "Resolve the incident that was created in Operate",
+        "correct": false,
+        "why": "There is no instance, so there is no incident."
+      }
+    ],
+    "trap": "The error means a defective cluster.",
+    "reality": "RESOURCE_EXHAUSTED = backpressure. The command was not accepted. Back off, retry, and scale if it happens all the time.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/zeebe/technical-concepts/internal-processing/"
+  },
+  {
+    "id": "c7-no-transaction",
+    "domain": "workers",
+    "topic": "Camunda 7 vs. 8",
+    "scenario": "A C7 team ports a JavaDelegate that shares the database transaction with the engine: if the delegate fails, the process state rolls back too.",
+    "question": "What corresponds to this in Camunda 8?",
+    "options": [
+      {
+        "text": "An execution listener, which runs inside the broker transaction",
+        "correct": false,
+        "why": "Listeners are jobs, executed by remote workers."
+      },
+      {
+        "text": "Nothing. The engine is remote, the handler needs idempotency or an outbox",
+        "correct": true,
+        "why": "No shared transaction, no business code in the broker. Your commit and completeJob are two separate steps."
+      },
+      {
+        "text": "A Spring worker with @Transactional around the handler and the completion",
+        "correct": false,
+        "why": "The annotation rolls back your database. The engine has no idea about it."
+      },
+      {
+        "text": "A connector, since the connector runtime is part of the broker",
+        "correct": false,
+        "why": "It is a separate application."
+      }
+    ],
+    "trap": "With Spring Boot, the engine is embedded again.",
+    "reality": "Zeebe = remote engine with at-least-once delivery. The C7 pattern of one transaction for everything does not exist.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/zeebe/technical-concepts/architecture/"
+  },
+  {
+    "id": "fetch-variables",
+    "domain": "workers",
+    "topic": "fetchVariables",
+    "scenario": "A worker needs only customerId. The instance carries a 900 KB JSON document as a variable. Activation is slow.",
+    "question": "What is the simplest improvement?",
+    "options": [
+      {
+        "text": "Add an output mapping for customerId",
+        "correct": false,
+        "why": "Output mappings work on completion, not on activation."
+      },
+      {
+        "text": "Add an input mapping = customerId -> customerId",
+        "correct": false,
+        "why": "This adds a local variable. All the others remain visible and are still delivered."
+      },
+      {
+        "text": "Set fetchVariables to [\"customerId\"]",
+        "correct": true,
+        "why": "Without a list, all visible variables are delivered with each job."
+      },
+      {
+        "text": "Send the document in a task header instead",
+        "correct": false,
+        "why": "Headers are static and delivered with each job as well."
+      }
+    ],
+    "trap": "Input mappings reduce the payload.",
+    "reality": "Empty fetchVariables = everything visible. Restrict it in the worker, and keep large documents out of the process.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/job-workers/"
+  },
+  {
+    "id": "create-with-result",
+    "domain": "workers",
+    "topic": "Create and await result",
+    "scenario": "A REST endpoint starts an instance with awaitCompletion and runs into a timeout. The HTTP client repeats the call automatically.",
+    "question": "What is the danger?",
+    "options": [
+      {
+        "text": "None, as Zeebe recognises repeated requests",
+        "correct": false,
+        "why": "Creating an instance has no deduplication. For this, use a message with a messageId."
+      },
+      {
+        "text": "The first instance is cancelled, and its side effects remain",
+        "correct": false,
+        "why": "Nobody cancels it. That would almost be better."
+      },
+      {
+        "text": "The second call returns the result of the first instance",
+        "correct": false,
+        "why": "There is no link between the two calls."
+      },
+      {
+        "text": "A second instance runs, while the first one may still be active",
+        "correct": true,
+        "why": "The timeout ends only the waiting. The instance continues, and each retry creates a new one."
+      }
+    ],
+    "trap": "Timeout = nothing happened.",
+    "reality": "Waiting for the result is a convenience for short processes. Connection lost, failover or timeout: result unknown, instance alive.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/process-instance-creation/"
+  },
+  {
+    "id": "correlate-vs-publish",
+    "domain": "workers",
+    "topic": "Messages API",
+    "scenario": "A caller wants to know synchronously whether its message reached a waiting instance. The instance may not be at the catch event yet.",
+    "question": "Which statement about the two endpoints is right?",
+    "options": [
+      {
+        "text": "The correlation endpoint gives feedback but does not buffer",
+        "correct": true,
+        "why": "/messages/correlation matches immediately or not at all. /messages/publication buffers with a TTL but gives no feedback. You cannot have both in one call."
+      },
+      {
+        "text": "The publication endpoint gives feedback if the TTL is above zero",
+        "correct": false,
+        "why": "Publishing is always fire-and-forget."
+      },
+      {
+        "text": "The correlation endpoint buffers, then responds after correlating",
+        "correct": false,
+        "why": "It supports no buffering."
+      },
+      {
+        "text": "Both respond with all process instance keys that were correlated",
+        "correct": false,
+        "why": "The correlation response contains a single key, even if more instances were reached."
+      }
+    ],
+    "trap": "correlate = publish with a response.",
+    "reality": "publication: TTL, no feedback. correlation: feedback, no TTL. Early messages need publication.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/messages/"
+  },
+  {
+    "id": "update-job-timeout",
+    "domain": "workers",
+    "topic": "Job timeout update",
+    "scenario": "A job was activated with a 5 min timeout. After 4 minutes, the worker notices that it needs about 3 more. It calls UpdateJobTimeout with 180000 (milliseconds).",
+    "question": "When does the lock expire?",
+    "options": [
+      {
+        "text": "8 minutes after activation, since 3 minutes are added to the 5",
+        "correct": false,
+        "why": "That is how everyone reads the name."
+      },
+      {
+        "text": "3 minutes after the update",
+        "correct": true,
+        "why": "The value is the new duration from now on, not an extension. So you can also shorten the lock."
+      },
+      {
+        "text": "5 minutes after activation, as the timeout can only be extended beyond 5",
+        "correct": false,
+        "why": "3 minutes counted from minute 4 is minute 7."
+      },
+      {
+        "text": "3 minutes after activation, so immediately",
+        "correct": false,
+        "why": "Counted from the update, not from activation."
+      }
+    ],
+    "trap": "The duration is added.",
+    "reality": "UpdateJobTimeout: new lock = now + value. Call it early enough, as the command also takes time.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/job-workers/"
+  },
+  {
+    "id": "banned-instance",
+    "domain": "workers",
+    "topic": "Banned instance",
+    "scenario": "An instance stands still without an incident. The broker log mentions an unexpected error and that the instance was banned.",
+    "question": "What can you still do with it?",
+    "options": [
+      {
+        "text": "Resolve the incident after correcting the variables",
+        "correct": false,
+        "why": "There is no incident. Not every error leads to one."
+      },
+      {
+        "text": "Move the token with process instance modification",
+        "correct": false,
+        "why": "Commands that execute the instance are skipped."
+      },
+      {
+        "text": "Cancel it and start a new one",
+        "correct": true,
+        "why": "Banning protects the partition from a faulty instance. It cannot be recovered, but it can be cancelled."
+      },
+      {
+        "text": "Restart the leader, which lifts the ban",
+        "correct": false,
+        "why": "The ban is part of the persisted state."
+      }
+    ],
+    "trap": "Every problem shows up as an incident.",
+    "reality": "Banned = unexpected engine error, out of service permanently. Only cancelling works.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/zeebe/technical-concepts/internal-processing/"
+  },
+  {
+    "id": "api-landscape",
+    "domain": "workers",
+    "topic": "APIs",
+    "scenario": "A pipeline should (1) create a SaaS cluster and API clients, then (2) deploy BPMN files and start a smoke test instance.",
+    "question": "Which APIs are responsible?",
+    "options": [
+      {
+        "text": "(1) Orchestration Cluster API, (2) Web Modeler API",
+        "correct": false,
+        "why": "The Web Modeler API manages files and projects. It is not the one that starts instances."
+      },
+      {
+        "text": "(1) and (2) Orchestration Cluster API, which unifies all APIs",
+        "correct": false,
+        "why": "It unifies the APIs of the cluster components. It cannot create the cluster in which it runs."
+      },
+      {
+        "text": "(1) Administration API, (2) Operate API",
+        "correct": false,
+        "why": "The Operate API reads data and is deprecated in favour of the Orchestration Cluster API."
+      },
+      {
+        "text": "(1) Administration API, (2) Orchestration Cluster API",
+        "correct": true,
+        "why": "Administration API: clusters, clients, members, secrets, IP allowlists, backups. Orchestration Cluster API: everything within a cluster."
+      }
+    ],
+    "trap": "Unified API = one API for everything.",
+    "reality": "Administration API: around the cluster. Orchestration Cluster API (/v2): in the cluster. Web Modeler API: files and projects. Optimize API: reports and dashboards.",
+    "ref": "https://docs.camunda.io/docs/8.8/apis-tools/administration-api/administration-api-reference/"
+  },
+  {
+    "id": "feel-null-concat",
+    "domain": "workers",
+    "topic": "FEEL",
+    "scenario": "A job type is defined as = \"ship-\" + orderId, with orderId = 4711 (a number). The process stops at the service task.",
+    "question": "Why?",
+    "options": [
+      {
+        "text": "String plus number returns null, and a job type must be a string",
+        "correct": true,
+        "why": "FEEL does not convert implicitly. Use \"ship-\" + string(orderId)."
+      },
+      {
+        "text": "Job types must be static",
+        "correct": false,
+        "why": "Expressions are allowed."
+      },
+      {
+        "text": "\"ship-4711\" was created, but no worker is registered for it",
+        "correct": false,
+        "why": "Then the job would exist, without an incident. Here the expression has already failed."
+      },
+      {
+        "text": "The dash is interpreted as a minus",
+        "correct": false,
+        "why": "Not inside a string literal."
+      }
+    ],
+    "trap": "FEEL concatenates like JavaScript.",
+    "reality": "+ concatenates strings only with strings. Everything else is null, and null leads to an incident one step later.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/feel/language-guide/feel-string-expressions/"
+  },
+  {
+    "id": "feel-date-string",
+    "domain": "workers",
+    "topic": "FEEL",
+    "scenario": "Process variables come from JSON: dueDate = \"2026-03-01\". A gateway checks = dueDate < today(). The instance stops with an incident.",
+    "question": "How do you fix it?",
+    "options": [
+      {
+        "text": "= dueDate < string(today()) + \"T00:00\"",
+        "correct": false,
+        "why": "Now you are comparing strings of different formats. It runs, and that is the bad part."
+      },
+      {
+        "text": "= date(dueDate) < today()",
+        "correct": true,
+        "why": "JSON has no date type, so the variable is a string. Comparing different types gives null."
+      },
+      {
+        "text": "= dueDate.date < today()",
+        "correct": false,
+        "why": "A string has no property date."
+      },
+      {
+        "text": "= @dueDate < today()",
+        "correct": false,
+        "why": "The @ notation works with literals such as @\"2026-03-01\", not with variables."
+      }
+    ],
+    "trap": "A variable that looks like a date is a date.",
+    "reality": "Convert date values on reading: date(), time(), date and time(), duration(). Different types in a comparison = null.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/feel/language-guide/feel-boolean-expressions/"
+  },
+  {
+    "id": "feel-filter-first",
+    "domain": "workers",
+    "topic": "FEEL",
+    "scenario": "An expression should return the price of the first article of type \"book\": = items[type = \"book\"].price. The next task expects a number and fails.",
+    "question": "What does the expression return, and what would be right?",
+    "options": [
+      {
+        "text": "The price of the first book. The problem is the data type of price",
+        "correct": false,
+        "why": "Only if filters returned the first match. They return all."
+      },
+      {
+        "text": "null, as filters do not allow a property access. Right: for item in items ...",
+        "correct": false,
+        "why": "They do allow it, it is the projection."
+      },
+      {
+        "text": "A list. Right: items[type = \"book\"][1].price",
+        "correct": true,
+        "why": "A filter always returns a list, and the projection .price on a list returns a list of prices."
+      },
+      {
+        "text": "A list. Right: items[type = \"book\"][0].price",
+        "correct": false,
+        "why": "Index 0 does not exist and returns null. Lists start at 1."
+      }
+    ],
+    "trap": "One match = one object.",
+    "reality": "Filter = list, even with one hit or none. First element [1], last element [-1], out of range null.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/feel/language-guide/feel-list-expressions/"
+  },
+  {
+    "id": "rest-user-task-v1",
+    "domain": "workers",
+    "topic": "API migration",
+    "scenario": "A custom task list uses the Tasklist V1 REST API. You plan the move to the Orchestration Cluster API. Which function has no direct replacement in V2?",
+    "question": "What do you have to plan for?",
+    "options": [
+      {
+        "text": "Assigning and completing tasks",
+        "correct": false,
+        "why": "These are core functions: /user-tasks/{key}/assignment and /completion."
+      },
+      {
+        "text": "Searching for user tasks with filters",
+        "correct": false,
+        "why": "/user-tasks/search is part of V2."
+      },
+      {
+        "text": "Authentication with OAuth",
+        "correct": false,
+        "why": "OIDC works for the Orchestration Cluster API as well."
+      },
+      {
+        "text": "Job worker-based user tasks and draft variables",
+        "correct": true,
+        "why": "Both are listed as V1 only. Convert the models to Camunda user tasks first."
+      }
+    ],
+    "trap": "V2 = V1 with different paths.",
+    "reality": "V2 knows only Camunda user tasks. Job-based tasks, draft variables and public start forms are V1 only.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/tasklist/api-versions/"
+  }
+]

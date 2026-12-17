@@ -1,0 +1,579 @@
+[
+  {
+    "id": "version-running-instances",
+    "domain": "lifecycle",
+    "topic": "Versioning",
+    "scenario": "300 instances of process v1 are running. You deploy v2 with a bug fix in a task that most of them have not reached yet.",
+    "question": "Which instances run with the fix?",
+    "options": [
+      {
+        "text": "Only new instances, the 300 stay on v1 until you migrate them",
+        "correct": true,
+        "why": "Instances are bound to the version they started with. Migration changes this explicitly."
+      },
+      {
+        "text": "All instances that have not reached the task yet",
+        "correct": false,
+        "why": "This applies to resources linked with latest, such as decisions or called processes, not to the process itself."
+      },
+      {
+        "text": "All, as Zeebe switches running instances to the latest version",
+        "correct": false,
+        "why": "Not without a migration plan."
+      },
+      {
+        "text": "None, as v2 has to be activated first",
+        "correct": false,
+        "why": "Deployed means active. New instances use v2 at once."
+      }
+    ],
+    "trap": "Deployment repairs running instances.",
+    "reality": "Deployment = effect on new instances. For running ones: migration, or let them finish.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/best-practices/operations/versioning-process-definitions/"
+  },
+  {
+    "id": "redeploy-unchanged",
+    "domain": "lifecycle",
+    "topic": "Versioning",
+    "scenario": "A CI pipeline deploys all BPMN files on every commit. One process has not changed for weeks.",
+    "question": "What happens to its version number?",
+    "options": [
+      {
+        "text": "It goes up with each deployment",
+        "correct": false,
+        "why": "Then you would be at version 900 by now."
+      },
+      {
+        "text": "It stays the same, as only changes create a new version",
+        "correct": true,
+        "why": "The engine checks whether the resource has changed. Redeploying is therefore harmless."
+      },
+      {
+        "text": "The deployment is rejected with ALREADY_EXISTS",
+        "correct": false,
+        "why": "It succeeds and returns the existing version."
+      },
+      {
+        "text": "It stays the same, but running instances are restarted",
+        "correct": false,
+        "why": "Deployments never touch running instances."
+      }
+    ],
+    "trap": "Each deployment is a new version.",
+    "reality": "A new version is created only if the content changed. Deploying everything on each commit is fine.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/best-practices/operations/versioning-process-definitions/"
+  },
+  {
+    "id": "deployment-binding",
+    "domain": "lifecycle",
+    "topic": "Deployment binding",
+    "scenario": "A process references a form and a decision with bindingType = deployment. A pipeline deploys each file in a separate request.",
+    "question": "What is the problem?",
+    "options": [
+      {
+        "text": "None, as deployment binding picks the version with the closest timestamp",
+        "correct": false,
+        "why": "There is no closeness, only \"together\"."
+      },
+      {
+        "text": "None, as missing resources fall back to latest",
+        "correct": false,
+        "why": "There is no fallback. Otherwise the binding would be useless."
+      },
+      {
+        "text": "The linked resources are not part of the same deployment",
+        "correct": true,
+        "why": "deployment resolves to the version deployed together with the process. All of it belongs into one request or into one process application."
+      },
+      {
+        "text": "Forms support only latest and versionTag",
+        "correct": false,
+        "why": "Forms, decisions and called processes support all three types."
+      }
+    ],
+    "trap": "deployment = at the time of the deployment.",
+    "reality": "deployment needs everything in the same deployment. Self-contained projects: deployment. Shared resources: versionTag.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/best-practices/modeling/choosing-the-resource-binding-type/"
+  },
+  {
+    "id": "version-tag-moves",
+    "domain": "lifecycle",
+    "topic": "Version tag",
+    "scenario": "A call activity uses bindingType = versionTag with the tag 1.2.0. A colleague changes the called process and deploys it again with the tag 1.2.0.",
+    "question": "Which version do new calls use?",
+    "options": [
+      {
+        "text": "The old one, as a tag is immutable",
+        "correct": false,
+        "why": "Nice idea, but a convention and not a guarantee."
+      },
+      {
+        "text": "None, as the deployment with a duplicate tag is rejected",
+        "correct": false,
+        "why": "It is accepted."
+      },
+      {
+        "text": "None, an incident reports an ambiguous tag",
+        "correct": false,
+        "why": "An incident appears if the combination of ID and tag does not exist at all."
+      },
+      {
+        "text": "The new one, as the tag points to the latest version that has it",
+        "correct": true,
+        "why": "Tags can be moved, like in Git or Docker. If you want stability, never reuse a tag."
+      }
+    ],
+    "trap": "versionTag pins an immutable version.",
+    "reality": "versionTag = latest version with this tag. Missing tag: incident.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/best-practices/modeling/choosing-the-resource-binding-type/"
+  },
+  {
+    "id": "delete-latest",
+    "domain": "lifecycle",
+    "topic": "Resource deletion",
+    "scenario": "Process \"cleanup\" has the versions 1 to 3. Version 2 contains a timer start event, version 3 does not. Someone deletes version 3.",
+    "question": "What happens?",
+    "options": [
+      {
+        "text": "Version 2 becomes the latest, and its timer start event is active again",
+        "correct": true,
+        "why": "Including message and signal start events. Deleting a version can therefore start instances."
+      },
+      {
+        "text": "Version 2 becomes the latest, but its timer stays off until it is deployed again",
+        "correct": false,
+        "why": "Start events are re-activated automatically."
+      },
+      {
+        "text": "The process can no longer be started until a version 4 exists",
+        "correct": false,
+        "why": "The previous version takes over."
+      },
+      {
+        "text": "The next deployment is version 3 again",
+        "correct": false,
+        "why": "Version numbers are never reused. Version 4 follows."
+      }
+    ],
+    "trap": "Deleting only removes something.",
+    "reality": "Deleting the latest version promotes the one before, with its start events. Version numbers are not reused.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/resource-deletion/"
+  },
+  {
+    "id": "zpt-deprecated",
+    "domain": "lifecycle",
+    "topic": "Testing",
+    "scenario": "A new project on 8.8 needs process tests with JUnit 5. The old template uses @ZeebeProcessTest. The processes contain Camunda user tasks.",
+    "question": "What do you recommend?",
+    "options": [
+      {
+        "text": "ZPT, as it is the only one with a simulated clock",
+        "correct": false,
+        "why": "CPT has one as well: increaseTime and setTime."
+      },
+      {
+        "text": "Camunda Process Test, as ZPT is deprecated and lacks Camunda user tasks",
+        "correct": true,
+        "why": "ZPT does not support the new REST API and its features. Deprecated since 8.8, with removal planned for 8.10."
+      },
+      {
+        "text": "ZPT with the testcontainers module, which covers user tasks",
+        "correct": false,
+        "why": "The module changes the runtime of the engine, not its feature set."
+      },
+      {
+        "text": "Play, as it has replaced JUnit tests",
+        "correct": false,
+        "why": "Play is for exploring and for scenarios. The docs still recommend test libraries for developers."
+      }
+    ],
+    "trap": "Zeebe Process Test is the current standard.",
+    "reality": "8.8: @CamundaProcessTest, CamundaProcessTestContext, CamundaAssert. Old: @ZeebeProcessTest, ZeebeTestEngine, BpmnAssert. Know both names.",
+    "ref": "https://docs.camunda.io/docs/8.8/apis-tools/testing/zeebe-process-test/"
+  },
+  {
+    "id": "zpt-migration",
+    "domain": "lifecycle",
+    "topic": "Testing",
+    "scenario": "You migrate a ZPT test class to CPT. It has three injected fields: ZeebeTestEngine, CamundaClient and RecordStream.",
+    "question": "What happens to them?",
+    "options": [
+      {
+        "text": "All three stay, only the annotation changes",
+        "correct": false,
+        "why": "Two of the three types belong to ZPT."
+      },
+      {
+        "text": "The engine goes away, RecordStream becomes CamundaAssert, the client stays",
+        "correct": false,
+        "why": "You still need a context for clock and mocks. CamundaAssert is an entry point for assertions, not an injected field."
+      },
+      {
+        "text": "The engine becomes CamundaProcessTestContext, the client stays, RecordStream goes away",
+        "correct": true,
+        "why": "CPT has no direct access to records. Query data through the client or use CamundaAssert."
+      },
+      {
+        "text": "All three are replaced by @Autowired beans",
+        "correct": false,
+        "why": "Only with Spring, and even there only the client and the context remain."
+      }
+    ],
+    "trap": "Replace the annotation and you are done.",
+    "reality": "Annotation, context and assertions change. Assertions based on the record stream have to be rewritten.",
+    "ref": "https://docs.camunda.io/docs/8.8/apis-tools/migration-manuals/migrate-to-camunda-process-test/"
+  },
+  {
+    "id": "cpt-timer-race",
+    "domain": "lifecycle",
+    "topic": "Clock in tests",
+    "scenario": "A CPT test creates an instance that waits at a timer PT48H, and immediately calls increaseTime(Duration.ofDays(2)). It fails in one out of ten runs.",
+    "code": "client.newCreateInstanceCommand()...send().join();\ncontext.increaseTime(Duration.ofDays(2));\nassertThat(instance).isCompleted();",
+    "question": "What stabilises the test?",
+    "options": [
+      {
+        "text": "Increase the time by 3 days, to be on the safe side",
+        "correct": false,
+        "why": "If the timer is created afterwards, it is due 48 h after the new time. A larger jump does not help."
+      },
+      {
+        "text": "Thread.sleep(48h), as it is more realistic",
+        "correct": false,
+        "why": "Please book the CI runner until Thursday."
+      },
+      {
+        "text": "Call waitForIdleState before the assertion",
+        "correct": false,
+        "why": "This is ZPT API, is considered flaky, and would be at the wrong place."
+      },
+      {
+        "text": "First assert that the timer event is active, then move the clock",
+        "correct": true,
+        "why": "If the clock jumps before the timer exists, its due date is calculated from the new time. Then you are 48 h short again."
+      }
+    ],
+    "trap": "After join(), the instance is at the timer.",
+    "reality": "join() confirms the creation, not the progress. Assertion hasActiveElements(\"timer\"), then increaseTime.",
+    "ref": "https://docs.camunda.io/docs/8.8/apis-tools/testing/utilities/"
+  },
+  {
+    "id": "cpt-assertions-blocking",
+    "domain": "lifecycle",
+    "topic": "Assertions",
+    "scenario": "In a CPT test, a colleague puts Awaitility around each CamundaAssert call because the engine works asynchronously.",
+    "question": "What do you write in the review?",
+    "options": [
+      {
+        "text": "Not necessary, the assertions wait by themselves",
+        "correct": true,
+        "why": "By default up to 10 s, configurable through setAssertionTimeout. CamundaAssert uses Awaitility internally."
+      },
+      {
+        "text": "Correct, as assertions check only the current state",
+        "correct": false,
+        "why": "That is how plain AssertJ works, not CamundaAssert."
+      },
+      {
+        "text": "Not necessary, as the test engine works synchronously",
+        "correct": false,
+        "why": "The engine is asynchronous. The assertions compensate for it."
+      },
+      {
+        "text": "Correct, but only for incidents",
+        "correct": false,
+        "why": "They wait for all properties."
+      }
+    ],
+    "trap": "Asynchronous engine = own waiting logic.",
+    "reality": "CamundaAssert blocks until the property is fulfilled or the timeout is reached.",
+    "ref": "https://docs.camunda.io/docs/8.8/apis-tools/testing/assertions/"
+  },
+  {
+    "id": "cpt-mock-vs-real",
+    "domain": "lifecycle",
+    "topic": "Mocks in tests",
+    "scenario": "A Spring Boot test mocks the job type \"send-email\" with mockJobWorker(...).thenComplete(). Sometimes a real email goes out anyway.",
+    "question": "Why?",
+    "options": [
+      {
+        "text": "thenComplete() calls the original handler before completing",
+        "correct": false,
+        "why": "The mock does not know the original handler."
+      },
+      {
+        "text": "The real worker of the application is running too and competes for the jobs",
+        "correct": true,
+        "why": "In the test, disable it, for example with camunda.client.worker.defaults.enabled=false."
+      },
+      {
+        "text": "Mocks apply only to the first job of a type",
+        "correct": false,
+        "why": "They handle all jobs of the type."
+      },
+      {
+        "text": "The mock works only with the Java client, not with Spring",
+        "correct": false,
+        "why": "It works with both."
+      }
+    ],
+    "trap": "A mock replaces the worker.",
+    "reality": "A mocked worker is simply another worker for the same type. Whoever asks first gets the job.",
+    "ref": "https://docs.camunda.io/docs/8.8/apis-tools/testing/utilities/"
+  },
+  {
+    "id": "incident-resolve-order",
+    "domain": "lifecycle",
+    "topic": "Incident",
+    "scenario": "A job has failed with retries = 0. The external system is available again. In a script you call only the command to resolve the incident.",
+    "question": "What is missing?",
+    "options": [
+      {
+        "text": "Restarting the worker, as it ignores failed jobs",
+        "correct": false,
+        "why": "Workers remember nothing. The job is just not available."
+      },
+      {
+        "text": "Setting a variable, as otherwise nothing has changed",
+        "correct": false,
+        "why": "Only necessary if the variables caused the problem."
+      },
+      {
+        "text": "Setting the retries of the job to a positive value first",
+        "correct": true,
+        "why": "Without new retries, the problem still exists, and the job is not available to workers."
+      },
+      {
+        "text": "Nothing, as resolving an incident restores the default retries",
+        "correct": false,
+        "why": "In the API these are two commands. Operate combines them for you in one retry button."
+      }
+    ],
+    "trap": "Resolving the incident = retrying.",
+    "reality": "Job incident: correct variables if needed, update retries, resolve. For other incidents (conditions, expressions): correct variables, resolve.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/incidents/"
+  },
+  {
+    "id": "migration-vs-modification",
+    "domain": "lifecycle",
+    "topic": "Migration or modification?",
+    "scenario": "An instance hangs at a gateway. The condition in the model is wrong, the variables are right. You have deployed a corrected version.",
+    "question": "How do you get the instance going?",
+    "options": [
+      {
+        "text": "Resolve the incident, Operate then uses the new version",
+        "correct": false,
+        "why": "The instance is still on the old version, and gets the next incident."
+      },
+      {
+        "text": "Modification: cancel the gateway and activate it again",
+        "correct": false,
+        "why": "It stays on the old version with the wrong condition."
+      },
+      {
+        "text": "Cancel the instance, deployed models cannot be applied afterwards",
+        "correct": false,
+        "why": "Migration was made for this."
+      },
+      {
+        "text": "Migrate to the new version, then resolve the incident",
+        "correct": true,
+        "why": "Migration changes the model, and resolving evaluates the condition again, now the correct one."
+      }
+    ],
+    "trap": "Both repair an instance, so either will do.",
+    "reality": "Wrong model: migration. Wrong position: modification. Wrong data: change variables and resolve the incident.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/process-instance-migration/"
+  },
+  {
+    "id": "migration-job-type",
+    "domain": "lifecycle",
+    "topic": "Migration",
+    "scenario": "Service task A (job type pay-v1) is active. You migrate to a version in which A has the job type pay-v2. The pay-v2 worker gets no job.",
+    "question": "Why?",
+    "options": [
+      {
+        "text": "Migration keeps the existing job with its old type",
+        "correct": true,
+        "why": "Jobs, expressions and input mappings are not recreated. Use a modification to cancel the element and activate it again."
+      },
+      {
+        "text": "The worker has to be restarted after a migration",
+        "correct": false,
+        "why": "It polls for pay-v2, and there is none."
+      },
+      {
+        "text": "Migrating active service tasks is not allowed",
+        "correct": false,
+        "why": "It is, with a mapping to an element of the same type."
+      },
+      {
+        "text": "The job type can only be migrated with a mapping for headers",
+        "correct": false,
+        "why": "Mappings refer to element IDs only."
+      }
+    ],
+    "trap": "After the migration, everything is as in the new version.",
+    "reality": "Migration changes what is still to come. The state of active elements stays: job type, evaluated expressions, assignee.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/process-instance-migration/"
+  },
+  {
+    "id": "migration-timer-mapping",
+    "domain": "lifecycle",
+    "topic": "Migration",
+    "scenario": "A user task has been waiting for 5 days with a timer boundary event P7D. The target version has P14D. You map the user task, but not the timer.",
+    "question": "When does the timer fire?",
+    "options": [
+      {
+        "text": "In 2 days",
+        "correct": false,
+        "why": "That would be the case with a mapping: the existing timer keeps its due date."
+      },
+      {
+        "text": "14 days after the migration",
+        "correct": true,
+        "why": "Without a mapping, the old subscription is closed and a new one opened, based on the target definition."
+      },
+      {
+        "text": "In 9 days, as the 5 days already elapsed are counted",
+        "correct": false,
+        "why": "The engine does not convert anything."
+      },
+      {
+        "text": "Never, as unmapped catch events are removed without a replacement",
+        "correct": false,
+        "why": "The catch event in the target is not the target of a mapping, so it is added."
+      }
+    ],
+    "trap": "Same element, same timer.",
+    "reality": "Catch event mapped: subscription is kept as it is. Not mapped: old one closed, new one opened.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/process-instance-migration/"
+  },
+  {
+    "id": "modification-event-subprocess",
+    "domain": "lifecycle",
+    "topic": "Modification",
+    "scenario": "While task B is active, you use a modification to activate an interrupting event subprocess. Afterwards, B is still active.",
+    "question": "Is this a bug?",
+    "options": [
+      {
+        "text": "Yes, an interrupting event subprocess always terminates its scope",
+        "correct": false,
+        "why": "If it is triggered by an event. A modification bypasses this."
+      },
+      {
+        "text": "No, B is terminated as soon as the event subprocess completes",
+        "correct": false,
+        "why": "Nobody terminates B afterwards either."
+      },
+      {
+        "text": "No, a modification does not simulate the interruption",
+        "correct": true,
+        "why": "The event subprocess becomes active, but nothing is terminated. Add an instruction to terminate B."
+      },
+      {
+        "text": "Yes, modifications of event subprocesses should be rejected",
+        "correct": false,
+        "why": "They are explicitly supported."
+      }
+    ],
+    "trap": "A modification behaves like the real event.",
+    "reality": "Modification = activate and terminate, exactly what you write down. You can create states that the model never reaches.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/process-instance-modification/"
+  },
+  {
+    "id": "modification-multi-instance",
+    "domain": "lifecycle",
+    "topic": "Modification",
+    "scenario": "An embedded subprocess has two active instances. You want to activate a task inside with a modification. The command is rejected.",
+    "question": "Why?",
+    "options": [
+      {
+        "text": "Elements in embedded subprocesses cannot be activated",
+        "correct": false,
+        "why": "They can, as long as the target is clear."
+      },
+      {
+        "text": "The subprocess has to be terminated first",
+        "correct": false,
+        "why": "Then both are gone. Not exactly the goal."
+      },
+      {
+        "text": "The process definition is outdated and has to be migrated",
+        "correct": false,
+        "why": "Versions are not related to this."
+      },
+      {
+        "text": "Zeebe cannot decide in which subprocess instance to activate the task",
+        "correct": true,
+        "why": "With one active instance it is used, with none a new one is created. With several, the command is ambiguous."
+      }
+    ],
+    "trap": "Nested elements are not supported.",
+    "reality": "Not possible: ambiguous scopes, elements in multi-instance subprocesses, start and boundary events, events at an event-based gateway, and sequence flows.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/process-instance-modification/"
+  },
+  {
+    "id": "play-rewind",
+    "domain": "lifecycle",
+    "topic": "Play",
+    "scenario": "In Play you rewind a process to an earlier task. A REST connector before it creates a ticket in an external system. Now there are two tickets.",
+    "question": "Why?",
+    "options": [
+      {
+        "text": "Rewind starts a new instance and replays the steps",
+        "correct": true,
+        "why": "Play does not turn back time. It executes everything again up to the selected element, including connectors."
+      },
+      {
+        "text": "Rewind executes all compensation handlers, which create tickets",
+        "correct": false,
+        "why": "Compensation is a modelled behaviour. Play does not trigger it."
+      },
+      {
+        "text": "Play runs each connector twice to compare the results",
+        "correct": false,
+        "why": "No."
+      },
+      {
+        "text": "The connector was still running and was repeated due to the timeout",
+        "correct": false,
+        "why": "Possible in general, but not the reason here."
+      }
+    ],
+    "trap": "Rewind is an undo.",
+    "reality": "Play runs on a real cluster with real effects. Rewind = new instance plus replay. Mock external systems or use example data.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/web-modeler/collaboration/play-your-process/"
+  },
+  {
+    "id": "modeler-choice",
+    "domain": "lifecycle",
+    "topic": "Modeler",
+    "scenario": "Your team works offline at times, keeps BPMN files in the Git repository of the service and deploys through CI. Business colleagues want to comment on models in the browser.",
+    "question": "Which statement is right?",
+    "options": [
+      {
+        "text": "Desktop Modeler supports only Camunda 7, so Web Modeler is the only choice",
+        "correct": false,
+        "why": "It supports both platforms."
+      },
+      {
+        "text": "Both modelers work on the same BPMN files and can be combined",
+        "correct": true,
+        "why": "Desktop Modeler for local files next to the code, Web Modeler for collaboration. Git sync connects the two."
+      },
+      {
+        "text": "Web Modeler files are in a proprietary format, so you need an export step",
+        "correct": false,
+        "why": "They are BPMN, DMN and form files."
+      },
+      {
+        "text": "Desktop Modeler cannot deploy to Camunda 8 SaaS",
+        "correct": false,
+        "why": "It can, with client credentials."
+      }
+    ],
+    "trap": "You have to choose one.",
+    "reality": "Web Modeler: collaboration, versions, Play. Desktop Modeler: local files, plugins, offline. Same format.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/about-modeler/"
+  }
+]

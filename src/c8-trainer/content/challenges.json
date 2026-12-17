@@ -1,0 +1,1446 @@
+[
+  {
+    "id": "trap-silent-deadlock",
+    "domain": "bpmn",
+    "topic": "Spot the deadlock",
+    "scenario": "method = \"card\". The instance has been \"active\" in Operate for three weeks. No incident.",
+    "question": "Where is the token stuck?",
+    "options": [
+      {
+        "text": "Gateway \"Join\"",
+        "correct": true,
+        "why": "It waits for a token from \"Send invoice\" that was never sent. Waiting is legal, so there is no incident.",
+        "target": "join"
+      },
+      {
+        "text": "Gateway \"Method?\"",
+        "correct": false,
+        "why": "An XOR split decides immediately. If nothing matched, there would be an incident.",
+        "target": "split"
+      },
+      {
+        "text": "Task \"Send invoice\"",
+        "correct": false,
+        "why": "This path was never entered.",
+        "target": "invoice"
+      },
+      {
+        "text": "Task \"Ship\"",
+        "correct": false,
+        "why": "The token would have to pass the join first.",
+        "target": "ship"
+      }
+    ],
+    "trap": "It looks symmetrical, so it must be right.",
+    "reality": "Split XOR, join XOR. An AND join needs all incoming flows.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/parallel-gateways/",
+    "diagram": {
+      "w": 720,
+      "h": 230,
+      "nodes": [
+        {
+          "id": "s",
+          "kind": "start",
+          "x": 40,
+          "y": 110
+        },
+        {
+          "id": "split",
+          "kind": "gateway",
+          "icon": "xor",
+          "x": 130,
+          "y": 110,
+          "label": "Method?"
+        },
+        {
+          "id": "card",
+          "kind": "task",
+          "icon": "service",
+          "x": 265,
+          "y": 55,
+          "label": "Charge card"
+        },
+        {
+          "id": "invoice",
+          "kind": "task",
+          "icon": "service",
+          "x": 265,
+          "y": 170,
+          "label": "Send invoice"
+        },
+        {
+          "id": "join",
+          "kind": "gateway",
+          "icon": "and",
+          "x": 400,
+          "y": 110,
+          "label": "Join"
+        },
+        {
+          "id": "ship",
+          "kind": "task",
+          "icon": "service",
+          "x": 530,
+          "y": 110,
+          "label": "Ship"
+        },
+        {
+          "id": "e",
+          "kind": "end",
+          "x": 665,
+          "y": 110
+        }
+      ],
+      "edges": [
+        {
+          "from": "s",
+          "to": "split"
+        },
+        {
+          "from": "split",
+          "to": "card",
+          "label": "card"
+        },
+        {
+          "from": "split",
+          "to": "invoice",
+          "label": "invoice"
+        },
+        {
+          "from": "card",
+          "to": "join"
+        },
+        {
+          "from": "invoice",
+          "to": "join"
+        },
+        {
+          "from": "join",
+          "to": "ship"
+        },
+        {
+          "from": "ship",
+          "to": "e"
+        }
+      ]
+    }
+  },
+  {
+    "id": "trap-double-ship",
+    "domain": "bpmn",
+    "topic": "Spot the duplicate",
+    "scenario": "Customers report that they receive each parcel twice. No worker has a timeout, and no job was retried.",
+    "question": "Which element is the cause?",
+    "options": [
+      {
+        "text": "Gateway \"Split\"",
+        "correct": false,
+        "why": "Splitting into two parallel paths is the intention.",
+        "target": "split"
+      },
+      {
+        "text": "Gateway \"Merge\"",
+        "correct": true,
+        "why": "XOR joins let each token through. Two tokens arrive, so \"Ship\" runs twice.",
+        "target": "merge"
+      },
+      {
+        "text": "Task \"Ship\"",
+        "correct": false,
+        "why": "It only does what it is told, for each token.",
+        "target": "ship"
+      },
+      {
+        "text": "Task \"Pack\"",
+        "correct": false,
+        "why": "It runs once per instance.",
+        "target": "pack"
+      }
+    ],
+    "trap": "A merge always reduces to one token.",
+    "reality": "XOR join = pass-through. Use an AND join to synchronise parallel paths.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/exclusive-gateways/",
+    "diagram": {
+      "w": 720,
+      "h": 230,
+      "nodes": [
+        {
+          "id": "s",
+          "kind": "start",
+          "x": 40,
+          "y": 110
+        },
+        {
+          "id": "split",
+          "kind": "gateway",
+          "icon": "and",
+          "x": 130,
+          "y": 110,
+          "label": "Split"
+        },
+        {
+          "id": "pack",
+          "kind": "task",
+          "icon": "service",
+          "x": 265,
+          "y": 55,
+          "label": "Pack"
+        },
+        {
+          "id": "bill",
+          "kind": "task",
+          "icon": "service",
+          "x": 265,
+          "y": 170,
+          "label": "Bill"
+        },
+        {
+          "id": "merge",
+          "kind": "gateway",
+          "icon": "xor",
+          "x": 400,
+          "y": 110,
+          "label": "Merge"
+        },
+        {
+          "id": "ship",
+          "kind": "task",
+          "icon": "service",
+          "x": 530,
+          "y": 110,
+          "label": "Ship"
+        },
+        {
+          "id": "e",
+          "kind": "end",
+          "x": 665,
+          "y": 110
+        }
+      ],
+      "edges": [
+        {
+          "from": "s",
+          "to": "split"
+        },
+        {
+          "from": "split",
+          "to": "pack"
+        },
+        {
+          "from": "split",
+          "to": "bill"
+        },
+        {
+          "from": "pack",
+          "to": "merge"
+        },
+        {
+          "from": "bill",
+          "to": "merge"
+        },
+        {
+          "from": "merge",
+          "to": "ship"
+        },
+        {
+          "from": "ship",
+          "to": "e"
+        }
+      ]
+    }
+  },
+  {
+    "id": "trap-lost-message",
+    "domain": "bpmn",
+    "topic": "Spot the lost message",
+    "scenario": "The payment provider confirms after 50 ms and publishes \"Paid\" with TTL 0. \"Update CRM\" takes 2 s. The process then waits forever.",
+    "question": "At which element does the instance wait in vain?",
+    "options": [
+      {
+        "text": "Task \"Request payment\"",
+        "correct": false,
+        "why": "It completed, otherwise the provider would not have responded.",
+        "target": "req"
+      },
+      {
+        "text": "Task \"Update CRM\"",
+        "correct": false,
+        "why": "It is slow, but it completes. It only opens the gap.",
+        "target": "crm"
+      },
+      {
+        "text": "Catch event \"Paid\"",
+        "correct": true,
+        "why": "The subscription opens only after \"Update CRM\". By then the message is long gone. A TTL above 0 fixes it.",
+        "target": "paid"
+      },
+      {
+        "text": "Task \"Ship\"",
+        "correct": false,
+        "why": "It is never reached.",
+        "target": "ship"
+      }
+    ],
+    "trap": "The message arrives later than the subscription, always.",
+    "reality": "Subscriptions open on entry. Anything faster needs a buffer, so a TTL.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/messages/",
+    "diagram": {
+      "w": 720,
+      "h": 140,
+      "nodes": [
+        {
+          "id": "s",
+          "kind": "start",
+          "x": 40,
+          "y": 65
+        },
+        {
+          "id": "req",
+          "kind": "task",
+          "icon": "send",
+          "x": 150,
+          "y": 65,
+          "label": "Request payment"
+        },
+        {
+          "id": "crm",
+          "kind": "task",
+          "icon": "service",
+          "x": 295,
+          "y": 65,
+          "label": "Update CRM"
+        },
+        {
+          "id": "paid",
+          "kind": "catch",
+          "icon": "message",
+          "x": 410,
+          "y": 65,
+          "label": "Paid"
+        },
+        {
+          "id": "ship",
+          "kind": "task",
+          "icon": "service",
+          "x": 530,
+          "y": 65,
+          "label": "Ship"
+        },
+        {
+          "id": "e",
+          "kind": "end",
+          "x": 665,
+          "y": 65
+        }
+      ],
+      "edges": [
+        {
+          "from": "s",
+          "to": "req"
+        },
+        {
+          "from": "req",
+          "to": "crm"
+        },
+        {
+          "from": "crm",
+          "to": "paid"
+        },
+        {
+          "from": "paid",
+          "to": "ship"
+        },
+        {
+          "from": "ship",
+          "to": "e"
+        }
+      ]
+    }
+  },
+  {
+    "id": "trap-wrong-error",
+    "domain": "bpmn",
+    "topic": "Follow the error",
+    "scenario": "A worker throws the BPMN error TIMEOUT in \"Call bank\". All catch events are shown in the diagram.",
+    "question": "Which element handles the error?",
+    "options": [
+      {
+        "text": "Boundary event \"DECLINED\"",
+        "correct": false,
+        "why": "The error code has to match. TIMEOUT is not DECLINED.",
+        "target": "declined"
+      },
+      {
+        "text": "Task \"Call bank\" with an incident",
+        "correct": false,
+        "why": "Only if no scope catches the error.",
+        "target": "bank"
+      },
+      {
+        "text": "End event of the subprocess",
+        "correct": false,
+        "why": "The subprocess is terminated, it does not complete normally.",
+        "target": "subend"
+      },
+      {
+        "text": "Boundary event \"any error\"",
+        "correct": true,
+        "why": "\"DECLINED\" does not match, so the error moves to the parent scope. The catch-all on the subprocess takes it.",
+        "target": "any"
+      }
+    ],
+    "trap": "The nearest error event catches everything.",
+    "reality": "Per scope: matching code or catch-all, otherwise one scope up. An incident is the last resort.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/error-events/",
+    "diagram": {
+      "w": 720,
+      "h": 290,
+      "nodes": [
+        {
+          "id": "s",
+          "kind": "start",
+          "x": 40,
+          "y": 120
+        },
+        {
+          "id": "sub",
+          "kind": "sub",
+          "x": 310,
+          "y": 120,
+          "label": "Payment",
+          "w": 380,
+          "h": 180
+        },
+        {
+          "id": "substart",
+          "kind": "start",
+          "x": 155,
+          "y": 120
+        },
+        {
+          "id": "bank",
+          "kind": "task",
+          "icon": "service",
+          "x": 280,
+          "y": 120,
+          "label": "Call bank"
+        },
+        {
+          "id": "declined",
+          "kind": "boundary",
+          "icon": "error",
+          "x": 310,
+          "y": 150,
+          "label": "DECLINED"
+        },
+        {
+          "id": "subend",
+          "kind": "end",
+          "x": 440,
+          "y": 120
+        },
+        {
+          "id": "any",
+          "kind": "boundary",
+          "icon": "error",
+          "x": 420,
+          "y": 210,
+          "label": "any error"
+        },
+        {
+          "id": "next",
+          "kind": "task",
+          "icon": "service",
+          "x": 600,
+          "y": 120,
+          "label": "Ship"
+        },
+        {
+          "id": "handle",
+          "kind": "task",
+          "icon": "user",
+          "x": 600,
+          "y": 250,
+          "label": "Clarify"
+        }
+      ],
+      "edges": [
+        {
+          "from": "s",
+          "to": "sub"
+        },
+        {
+          "from": "substart",
+          "to": "bank"
+        },
+        {
+          "from": "bank",
+          "to": "subend"
+        },
+        {
+          "from": "sub",
+          "to": "next"
+        },
+        {
+          "from": "any",
+          "to": "handle"
+        }
+      ]
+    }
+  },
+  {
+    "id": "trap-terminate-scope",
+    "domain": "bpmn",
+    "topic": "Follow the terminate",
+    "scenario": "\"Check blacklist\" has just completed, so the token reaches the terminate end event. \"Check score\" and \"Notify customer\" are still active.",
+    "question": "Which element continues to run unaffected?",
+    "options": [
+      {
+        "text": "Task \"Notify customer\"",
+        "correct": true,
+        "why": "It is outside the subprocess. Terminate ends only its own flow scope.",
+        "target": "notify"
+      },
+      {
+        "text": "Task \"Check score\"",
+        "correct": false,
+        "why": "It is in the same scope and is terminated.",
+        "target": "score"
+      },
+      {
+        "text": "Task \"Check blacklist\"",
+        "correct": false,
+        "why": "It has already completed.",
+        "target": "black"
+      },
+      {
+        "text": "Start event of the subprocess",
+        "correct": false,
+        "why": "It completed long ago.",
+        "target": "substart"
+      }
+    ],
+    "trap": "Terminate ends the instance.",
+    "reality": "Scope of terminate = surrounding subprocess. The subprocess then completes normally.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/terminate-events/",
+    "diagram": {
+      "w": 720,
+      "h": 310,
+      "nodes": [
+        {
+          "id": "s",
+          "kind": "start",
+          "x": 35,
+          "y": 150
+        },
+        {
+          "id": "split",
+          "kind": "gateway",
+          "icon": "and",
+          "x": 95,
+          "y": 150
+        },
+        {
+          "id": "sub",
+          "kind": "sub",
+          "x": 390,
+          "y": 105,
+          "label": "Checks",
+          "w": 420,
+          "h": 175
+        },
+        {
+          "id": "substart",
+          "kind": "start",
+          "x": 215,
+          "y": 105
+        },
+        {
+          "id": "g",
+          "kind": "gateway",
+          "icon": "and",
+          "x": 285,
+          "y": 105
+        },
+        {
+          "id": "score",
+          "kind": "task",
+          "icon": "service",
+          "x": 410,
+          "y": 62,
+          "label": "Check score"
+        },
+        {
+          "id": "black",
+          "kind": "task",
+          "icon": "service",
+          "x": 410,
+          "y": 145,
+          "label": "Check blacklist"
+        },
+        {
+          "id": "term",
+          "kind": "end",
+          "icon": "terminate",
+          "x": 545,
+          "y": 145,
+          "label": "Hit"
+        },
+        {
+          "id": "notify",
+          "kind": "task",
+          "icon": "service",
+          "x": 390,
+          "y": 260,
+          "label": "Notify customer"
+        }
+      ],
+      "edges": [
+        {
+          "from": "s",
+          "to": "split"
+        },
+        {
+          "from": "split",
+          "to": "sub"
+        },
+        {
+          "from": "split",
+          "to": "notify"
+        },
+        {
+          "from": "substart",
+          "to": "g"
+        },
+        {
+          "from": "g",
+          "to": "score"
+        },
+        {
+          "from": "g",
+          "to": "black"
+        },
+        {
+          "from": "black",
+          "to": "term"
+        }
+      ]
+    }
+  },
+  {
+    "id": "trap-event-gateway",
+    "domain": "bpmn",
+    "topic": "Spot the unsupported element",
+    "scenario": "This model comes from another BPMN tool. Zeebe refuses the deployment.",
+    "question": "Which element is the cause?",
+    "options": [
+      {
+        "text": "Timer event \"3 days\"",
+        "correct": false,
+        "why": "Timers are allowed here.",
+        "target": "timer"
+      },
+      {
+        "text": "Receive task \"Reply\"",
+        "correct": true,
+        "why": "Zeebe allows only intermediate catch events of type timer, message or signal here. Replace it with a message catch event.",
+        "target": "reply"
+      },
+      {
+        "text": "Signal event \"Stop\"",
+        "correct": false,
+        "why": "Signals are allowed here.",
+        "target": "stop"
+      },
+      {
+        "text": "The event-based gateway itself",
+        "correct": false,
+        "why": "It is supported and has more than the two outgoing flows required.",
+        "target": "g"
+      }
+    ],
+    "trap": "The BPMN spec allows it, so it works.",
+    "reality": "Event-based gateway: timer, message and signal catch events only.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/event-based-gateways/",
+    "diagram": {
+      "w": 620,
+      "h": 290,
+      "nodes": [
+        {
+          "id": "s",
+          "kind": "start",
+          "x": 40,
+          "y": 140
+        },
+        {
+          "id": "g",
+          "kind": "gateway",
+          "icon": "event",
+          "x": 140,
+          "y": 140,
+          "label": "Wait"
+        },
+        {
+          "id": "reply",
+          "kind": "task",
+          "icon": "receive",
+          "x": 300,
+          "y": 50,
+          "label": "Reply"
+        },
+        {
+          "id": "timer",
+          "kind": "catch",
+          "icon": "timer",
+          "x": 300,
+          "y": 140,
+          "label": "3 days"
+        },
+        {
+          "id": "stop",
+          "kind": "catch",
+          "icon": "signal",
+          "x": 300,
+          "y": 230,
+          "label": "Stop"
+        },
+        {
+          "id": "a",
+          "kind": "end",
+          "x": 480,
+          "y": 50
+        },
+        {
+          "id": "b",
+          "kind": "end",
+          "x": 480,
+          "y": 140
+        },
+        {
+          "id": "c",
+          "kind": "end",
+          "x": 480,
+          "y": 230
+        }
+      ],
+      "edges": [
+        {
+          "from": "s",
+          "to": "g"
+        },
+        {
+          "from": "g",
+          "to": "reply"
+        },
+        {
+          "from": "g",
+          "to": "timer"
+        },
+        {
+          "from": "g",
+          "to": "stop"
+        },
+        {
+          "from": "reply",
+          "to": "a"
+        },
+        {
+          "from": "timer",
+          "to": "b"
+        },
+        {
+          "from": "stop",
+          "to": "c"
+        }
+      ]
+    }
+  },
+  {
+    "id": "trap-escalation",
+    "domain": "bpmn",
+    "topic": "Follow the escalation",
+    "scenario": "The escalation boundary event is non-interrupting and matches the thrown code. The token reaches the throw event \"Too slow\".",
+    "question": "Which task is NOT activated by this step?",
+    "options": [
+      {
+        "text": "Task \"Continue\"",
+        "correct": false,
+        "why": "Escalations are non-critical: the outgoing flow of the throw event is taken.",
+        "target": "cont"
+      },
+      {
+        "text": "Task \"Inform boss\"",
+        "correct": false,
+        "why": "The boundary event catches the escalation and starts this path.",
+        "target": "boss"
+      },
+      {
+        "text": "Task \"Cancel order\"",
+        "correct": true,
+        "why": "It is connected to the timer, which has nothing to do with the escalation.",
+        "target": "cancel"
+      },
+      {
+        "text": "None, all three are activated",
+        "correct": false,
+        "why": "The timer is an independent event."
+      }
+    ],
+    "trap": "Catching an escalation stops the sender.",
+    "reality": "With a non-interrupting catch event, both paths run. With an interrupting one, only the path of the catch event.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/escalation-events/",
+    "diagram": {
+      "w": 720,
+      "h": 310,
+      "nodes": [
+        {
+          "id": "s",
+          "kind": "start",
+          "x": 35,
+          "y": 105
+        },
+        {
+          "id": "sub",
+          "kind": "sub",
+          "x": 315,
+          "y": 105,
+          "label": "Processing",
+          "w": 430,
+          "h": 150
+        },
+        {
+          "id": "substart",
+          "kind": "start",
+          "x": 135,
+          "y": 105
+        },
+        {
+          "id": "esc",
+          "kind": "throw",
+          "icon": "escalation",
+          "x": 235,
+          "y": 105,
+          "label": "Too slow"
+        },
+        {
+          "id": "cont",
+          "kind": "task",
+          "icon": "service",
+          "x": 360,
+          "y": 105,
+          "label": "Continue"
+        },
+        {
+          "id": "subend",
+          "kind": "end",
+          "x": 480,
+          "y": 105
+        },
+        {
+          "id": "be",
+          "kind": "boundary-ni",
+          "icon": "escalation",
+          "x": 210,
+          "y": 180
+        },
+        {
+          "id": "t",
+          "kind": "boundary",
+          "icon": "timer",
+          "x": 430,
+          "y": 180,
+          "label": "2 d"
+        },
+        {
+          "id": "boss",
+          "kind": "task",
+          "icon": "user",
+          "x": 210,
+          "y": 260,
+          "label": "Inform boss"
+        },
+        {
+          "id": "cancel",
+          "kind": "task",
+          "icon": "service",
+          "x": 430,
+          "y": 260,
+          "label": "Cancel order"
+        },
+        {
+          "id": "e",
+          "kind": "end",
+          "x": 640,
+          "y": 105
+        }
+      ],
+      "edges": [
+        {
+          "from": "s",
+          "to": "sub"
+        },
+        {
+          "from": "substart",
+          "to": "esc"
+        },
+        {
+          "from": "esc",
+          "to": "cont"
+        },
+        {
+          "from": "cont",
+          "to": "subend"
+        },
+        {
+          "from": "sub",
+          "to": "e"
+        },
+        {
+          "from": "be",
+          "to": "boss"
+        },
+        {
+          "from": "t",
+          "to": "cancel"
+        }
+      ]
+    }
+  },
+  {
+    "id": "trap-compensation",
+    "domain": "bpmn",
+    "topic": "Follow the compensation",
+    "scenario": "\"Book hotel\" has completed, \"Book flight\" is still active. The token of the upper path reaches the compensation throw event.",
+    "question": "Which handler is executed?",
+    "options": [
+      {
+        "text": "Task \"Cancel flight\"",
+        "correct": false,
+        "why": "\"Book flight\" is still active. Its handler is not invoked.",
+        "target": "uf"
+      },
+      {
+        "text": "Both handlers, hotel first",
+        "correct": false,
+        "why": "Active activities are left out, and there would be no guaranteed order either."
+      },
+      {
+        "text": "None, as a parallel path is still active",
+        "correct": false,
+        "why": "Compensation does not wait for other paths.",
+        "target": "split"
+      },
+      {
+        "text": "Task \"Cancel hotel\"",
+        "correct": true,
+        "why": "Only completed activities are compensated.",
+        "target": "uh"
+      }
+    ],
+    "trap": "Compensation undoes everything in the scope.",
+    "reality": "Completed: compensated. Active or terminated: not. \"Book flight\" simply continues.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/compensation-events/",
+    "diagram": {
+      "w": 720,
+      "h": 370,
+      "nodes": [
+        {
+          "id": "s",
+          "kind": "start",
+          "x": 35,
+          "y": 185
+        },
+        {
+          "id": "split",
+          "kind": "gateway",
+          "icon": "and",
+          "x": 100,
+          "y": 185
+        },
+        {
+          "id": "h",
+          "kind": "task",
+          "icon": "service",
+          "x": 230,
+          "y": 60,
+          "label": "Book hotel"
+        },
+        {
+          "id": "hc",
+          "kind": "boundary",
+          "icon": "compensation",
+          "x": 260,
+          "y": 90
+        },
+        {
+          "id": "uh",
+          "kind": "task",
+          "icon": "service",
+          "x": 380,
+          "y": 135,
+          "label": "Cancel hotel",
+          "marker": "compensation"
+        },
+        {
+          "id": "thr",
+          "kind": "throw",
+          "icon": "compensation",
+          "x": 540,
+          "y": 60,
+          "label": "Undo"
+        },
+        {
+          "id": "f",
+          "kind": "task",
+          "icon": "service",
+          "x": 230,
+          "y": 245,
+          "label": "Book flight"
+        },
+        {
+          "id": "fc",
+          "kind": "boundary",
+          "icon": "compensation",
+          "x": 260,
+          "y": 275
+        },
+        {
+          "id": "uf",
+          "kind": "task",
+          "icon": "service",
+          "x": 380,
+          "y": 325,
+          "label": "Cancel flight",
+          "marker": "compensation"
+        },
+        {
+          "id": "e1",
+          "kind": "end",
+          "x": 660,
+          "y": 60
+        },
+        {
+          "id": "e2",
+          "kind": "end",
+          "x": 660,
+          "y": 245
+        }
+      ],
+      "edges": [
+        {
+          "from": "s",
+          "to": "split"
+        },
+        {
+          "from": "split",
+          "to": "h"
+        },
+        {
+          "from": "split",
+          "to": "f"
+        },
+        {
+          "from": "h",
+          "to": "thr"
+        },
+        {
+          "from": "thr",
+          "to": "e1"
+        },
+        {
+          "from": "f",
+          "to": "e2"
+        },
+        {
+          "from": "hc",
+          "to": "uh",
+          "dashed": true
+        },
+        {
+          "from": "fc",
+          "to": "uf",
+          "dashed": true
+        }
+      ]
+    }
+  },
+  {
+    "id": "trap-xml-shadow",
+    "domain": "bpmn",
+    "topic": "Spot the scope bug",
+    "scenario": "The worker completes the job with {\"status\": \"PAID\"}. The following gateway still sees \"OPEN\".",
+    "code": "<serviceTask id=\"pay\">\n  <extensionElements>\n    <zeebe:taskDefinition type=\"pay\" retries=\"3\" />\n    <zeebe:ioMapping>\n      <zeebe:input source=\"= order.id\" target=\"orderId\" />\n      <zeebe:input source=\"= status\" target=\"status\" />\n    </zeebe:ioMapping>\n  </extensionElements>\n</serviceTask>",
+    "question": "Which line breaks the process?",
+    "options": [
+      {
+        "text": "Line 6: input mapping status -> status",
+        "correct": true,
+        "why": "It creates a local status. The job result updates only that, and it disappears with the task.",
+        "target": "6"
+      },
+      {
+        "text": "Line 5: input mapping order.id -> orderId",
+        "correct": false,
+        "why": "It creates a local orderId. Harmless, as nobody reads it later.",
+        "target": "5"
+      },
+      {
+        "text": "Line 3: retries=\"3\"",
+        "correct": false,
+        "why": "The default value, written out.",
+        "target": "3"
+      },
+      {
+        "text": "Line 4: ioMapping without an output",
+        "correct": false,
+        "why": "Without an output mapping, results are merged by default. That works, unless a local variable is in the way.",
+        "target": "4"
+      }
+    ],
+    "trap": "Mapping a variable onto itself does nothing.",
+    "reality": "Input mapping = local variable. Same name as the result = result lost.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/variables/"
+  },
+  {
+    "id": "trap-xml-call",
+    "domain": "bpmn",
+    "topic": "Spot the missing data",
+    "scenario": "The child process fails at once with an incident: the variable customerId is null. The parent has a process variable customerId.",
+    "code": "<callActivity id=\"ship\">\n  <extensionElements>\n    <zeebe:calledElement processId=\"shipping\"\n      bindingType=\"latest\"\n      propagateAllChildVariables=\"false\"\n      propagateAllParentVariables=\"false\" />\n    <zeebe:ioMapping>\n      <zeebe:input source=\"= order.id\" target=\"orderId\" />\n    </zeebe:ioMapping>\n  </extensionElements>\n</callActivity>",
+    "question": "Which line is responsible?",
+    "options": [
+      {
+        "text": "Line 5: propagateAllChildVariables=\"false\"",
+        "correct": false,
+        "why": "This concerns the way back. The child fails on the way in.",
+        "target": "5"
+      },
+      {
+        "text": "Line 6: propagateAllParentVariables=\"false\"",
+        "correct": true,
+        "why": "Only local variables of the call activity are passed, so only orderId. Add an input mapping for customerId.",
+        "target": "6"
+      },
+      {
+        "text": "Line 4: bindingType=\"latest\"",
+        "correct": false,
+        "why": "This is the default and determines only the version.",
+        "target": "4"
+      },
+      {
+        "text": "Line 8: input mapping order.id -> orderId",
+        "correct": false,
+        "why": "It works. It is just not enough.",
+        "target": "8"
+      }
+    ],
+    "trap": "An input mapping is enough and the rest comes along.",
+    "reality": "propagateAllParentVariables=\"false\": the child gets only what you map.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/call-activities/"
+  },
+  {
+    "id": "trap-xml-mi",
+    "domain": "bpmn",
+    "topic": "Spot the Camunda 7 relic",
+    "scenario": "The task should stop after two votes. Instead, an incident appears after the first vote.",
+    "code": "<userTask id=\"vote\">\n  <multiInstanceLoopCharacteristics>\n    <extensionElements>\n      <zeebe:loopCharacteristics\n        inputCollection=\"= voters\"\n        inputElement=\"voter\" />\n    </extensionElements>\n    <completionCondition>= nrOfCompletedInstances &gt;= 2</completionCondition>\n  </multiInstanceLoopCharacteristics>\n</userTask>",
+    "question": "Which line is wrong?",
+    "options": [
+      {
+        "text": "Line 5: inputCollection",
+        "correct": false,
+        "why": "It is an expression that returns a list. Fine.",
+        "target": "5"
+      },
+      {
+        "text": "Line 6: inputElement",
+        "correct": false,
+        "why": "It is a variable name, so it has no equals sign. Fine.",
+        "target": "6"
+      },
+      {
+        "text": "Line 8: completionCondition",
+        "correct": true,
+        "why": "nrOfCompletedInstances is the C7 name. Here it is null, and the condition is not a boolean. Right: numberOfCompletedInstances.",
+        "target": "8"
+      },
+      {
+        "text": "Line 2: isSequential is missing",
+        "correct": false,
+        "why": "Parallel is the default, and that is intended here.",
+        "target": "2"
+      }
+    ],
+    "trap": "C7 expressions can be kept if you add an equals sign.",
+    "reality": "C8: numberOfInstances, numberOfActiveInstances, numberOfCompletedInstances, numberOfTerminatedInstances.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/multi-instance/"
+  },
+  {
+    "id": "trap-json-activate",
+    "domain": "workers",
+    "topic": "Spot the endless loop",
+    "scenario": "A job has been failing for hours. Operate shows no incident, and the external system is receiving 400 requests per second.",
+    "code": "try {\n  charge(job);\n  client.newCompleteCommand(job).send().join();\n} catch (PaymentException e) {\n  client.newFailCommand(job)\n      .retries(job.getRetries())\n      .errorMessage(e.getMessage())\n      .send().join();\n}",
+    "question": "Which line is the main cause?",
+    "options": [
+      {
+        "text": "Line 3: completion inside the try block",
+        "correct": false,
+        "why": "Only reached if charging was successful.",
+        "target": "3"
+      },
+      {
+        "text": "Line 7: errorMessage",
+        "correct": false,
+        "why": "It only helps with the analysis.",
+        "target": "7"
+      },
+      {
+        "text": "Line 5: newFailCommand instead of newThrowErrorCommand",
+        "correct": false,
+        "why": "For technical problems, failing is right.",
+        "target": "5"
+      },
+      {
+        "text": "Line 6: retries(job.getRetries())",
+        "correct": true,
+        "why": "The number is never reduced, so there is never an incident. Right: job.getRetries() - 1, plus a retryBackoff.",
+        "target": "6"
+      }
+    ],
+    "trap": "Zeebe counts the retries down.",
+    "reality": "The worker sets the remaining retries itself. Without - 1 it never ends, without a backoff it goes fast.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/job-workers/"
+  },
+  {
+    "id": "feel-projection-null",
+    "domain": "workers",
+    "topic": "null in lists",
+    "scenario": "One of two contexts does not have the key.",
+    "code": "[{a: 1}, {b: 2}].a",
+    "question": "What is the result in Camunda 8?",
+    "options": [
+      {
+        "text": "[1, null]",
+        "correct": true,
+        "why": "A projection keeps the length. Missing keys become null."
+      },
+      {
+        "text": "[1]",
+        "correct": false,
+        "why": "This would be the result of a filter, not of a projection."
+      },
+      {
+        "text": "null",
+        "correct": false,
+        "why": "One missing key does not spoil the entire list."
+      },
+      {
+        "text": "1",
+        "correct": false,
+        "why": "A projection on a list always returns a list."
+      }
+    ],
+    "trap": "Missing entries are left out.",
+    "reality": "Projection: null for missing keys. Filter: the element is left out.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/feel/language-guide/feel-error-handling/"
+  },
+  {
+    "id": "feel-filter-null",
+    "domain": "workers",
+    "topic": "null in filters",
+    "scenario": "The second element has no a, so the comparison gives null.",
+    "code": "[{a: 1}, {b: 2}][a < 10]",
+    "question": "What is the result in Camunda 8?",
+    "options": [
+      {
+        "text": "[{a: 1}, {b: 2}]",
+        "correct": false,
+        "why": "null is not true."
+      },
+      {
+        "text": "[{a: 1}]",
+        "correct": true,
+        "why": "A filter keeps only elements whose condition is exactly true."
+      },
+      {
+        "text": "null",
+        "correct": false,
+        "why": "The filter as a whole still works."
+      },
+      {
+        "text": "{a: 1}",
+        "correct": false,
+        "why": "A filter returns a list, even with one hit."
+      }
+    ],
+    "trap": "null in the condition makes everything null.",
+    "reality": "Filters treat null like false and always return a list.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/feel/language-guide/feel-error-handling/"
+  },
+  {
+    "id": "feel-and-null",
+    "domain": "workers",
+    "topic": "Ternary logic",
+    "scenario": "customer does not exist.",
+    "code": "false and (customer.age > 18)",
+    "question": "What is the result in Camunda 8?",
+    "options": [
+      {
+        "text": "null",
+        "correct": false,
+        "why": "This is right for true and null."
+      },
+      {
+        "text": "An evaluation error",
+        "correct": false,
+        "why": "FEEL knows hardly any errors, mostly null."
+      },
+      {
+        "text": "false",
+        "correct": true,
+        "why": "false and anything is false. Only true and null would be null."
+      },
+      {
+        "text": "true",
+        "correct": false,
+        "why": "false and ... never becomes true."
+      }
+    ],
+    "trap": "null is contagious everywhere.",
+    "reality": "and: one false is enough for false. or: one true is enough for true. Otherwise null wins.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/feel/language-guide/feel-boolean-expressions/"
+  },
+  {
+    "id": "feel-month-end",
+    "domain": "workers",
+    "topic": "Date arithmetic",
+    "scenario": "March has 31 days.",
+    "code": "date(\"2024-03-10\") + duration(\"P1M\")",
+    "question": "What is the result in Camunda 8?",
+    "options": [
+      {
+        "text": "date(\"2024-04-07\")",
+        "correct": false,
+        "why": "That is four weeks later, so P28D."
+      },
+      {
+        "text": "null, as a date and a duration have different types",
+        "correct": false,
+        "why": "Date plus duration is defined and gives a date."
+      },
+      {
+        "text": "date(\"2024-04-09\")",
+        "correct": false,
+        "why": "That is 30 days later. P1M is not 30 days."
+      },
+      {
+        "text": "date(\"2024-04-10\")",
+        "correct": true,
+        "why": "Months are calendar months: same day, next month."
+      }
+    ],
+    "trap": "P1M = 30 days.",
+    "reality": "Years-months durations calculate by calendar, days-time durations by exact time.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/feel/language-guide/feel-temporal-expressions/"
+  },
+  {
+    "id": "feel-duration-div",
+    "domain": "workers",
+    "topic": "Durations",
+    "scenario": "A contract lasts one year and is billed monthly.",
+    "code": "duration(\"P1Y\") / duration(\"P1M\")",
+    "question": "What is the result in Camunda 8?",
+    "options": [
+      {
+        "text": "12",
+        "correct": true,
+        "why": "Two durations of the same kind can be divided. The result is a number."
+      },
+      {
+        "text": "duration(\"P12M\")",
+        "correct": false,
+        "why": "The unit cancels out."
+      },
+      {
+        "text": "null, as durations cannot be divided",
+        "correct": false,
+        "why": "They can, as long as both are of the same kind."
+      },
+      {
+        "text": "365 / 30 = 12.17",
+        "correct": false,
+        "why": "Years-months durations do not know days."
+      }
+    ],
+    "trap": "Durations support only addition.",
+    "reality": "Duration / duration = number, duration / number = duration. Mixing P1Y and P1D gives null.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/feel/language-guide/feel-temporal-expressions/"
+  },
+  {
+    "id": "feel-mixed-tz",
+    "domain": "workers",
+    "topic": "Time zones",
+    "scenario": "One value has a time zone, the other has none.",
+    "code": "date and time(\"2024-01-01T10:00:00Z\")\n  - date and time(\"2024-01-01T08:00:00\")",
+    "question": "What is the result in Camunda 8?",
+    "options": [
+      {
+        "text": "duration(\"PT2H\")",
+        "correct": false,
+        "why": "Only if both had an offset, or neither."
+      },
+      {
+        "text": "null",
+        "correct": true,
+        "why": "If one value has an offset, the other one needs one too."
+      },
+      {
+        "text": "duration(\"PT2H\"), based on the server time zone",
+        "correct": false,
+        "why": "FEEL does not guess."
+      },
+      {
+        "text": "An incident \"incompatible types\"",
+        "correct": false,
+        "why": "null first. The incident comes where null is not expected."
+      }
+    ],
+    "trap": "Missing time zone = UTC.",
+    "reality": "Local and zoned values cannot be mixed. Typical in practice: now() minus a variable without an offset.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/feel/language-guide/feel-temporal-expressions/"
+  },
+  {
+    "id": "feel-if-null",
+    "domain": "bpmn",
+    "topic": "if with null",
+    "scenario": "score does not exist.",
+    "code": "if score > 50 then \"ok\" else \"reject\"",
+    "question": "What is the result in Camunda 8?",
+    "options": [
+      {
+        "text": "null",
+        "correct": false,
+        "why": "if absorbs the null."
+      },
+      {
+        "text": "\"ok\"",
+        "correct": false,
+        "why": "null > 50 is null, not true."
+      },
+      {
+        "text": "\"reject\"",
+        "correct": true,
+        "why": "Anything but true leads to the else branch, null included."
+      },
+      {
+        "text": "An incident because of the missing variable",
+        "correct": false,
+        "why": "Not here. A gateway condition = score > 50 would raise one, though."
+      }
+    ],
+    "trap": "if behaves like a gateway.",
+    "reality": "if treats null like false. A gateway does not. The same expression, two behaviours.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/feel/language-guide/feel-control-flow/"
+  }
+]

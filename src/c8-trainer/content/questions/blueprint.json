@@ -1,0 +1,2537 @@
+[
+  {
+    "id": "dynamic-job-type",
+    "domain": "bpmn",
+    "topic": "Service task",
+    "scenario": "A service task has the job type =\"print-\" + printer. The variable printer is normally set by a form. One instance was started through the API without it. All print workers are running.",
+    "question": "What happens when this instance reaches the task?",
+    "options": [
+      {
+        "text": "The task raises an incident, no job is created",
+        "correct": true,
+        "why": "The expression is evaluated when the task is activated and has to return a string. Without the variable, it does not."
+      },
+      {
+        "text": "A job of type print- is created and waits for a worker",
+        "correct": false,
+        "why": "FEEL does not treat a missing variable as an empty text."
+      },
+      {
+        "text": "A job of type print-null is created and is never picked up",
+        "correct": false,
+        "why": "That is Java string concatenation. FEEL does not turn null into text."
+      },
+      {
+        "text": "The task is skipped and the token takes the outgoing flow",
+        "correct": false,
+        "why": "Zeebe never skips a task because its configuration cannot be evaluated."
+      }
+    ],
+    "trap": "A missing variable just leads to an odd job type.",
+    "reality": "Job type and retries accept FEEL. The expression is evaluated on activation and must return a string.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/service-tasks/"
+  },
+  {
+    "id": "call-activity-or-embedded",
+    "domain": "bpmn",
+    "topic": "Subprocess choice",
+    "scenario": "Three processes (loan, leasing, credit card) need the same credit check: seven elements, two of them user tasks. The risk team owns the check, changes it monthly, and wants to deploy it without touching the other three processes. A colleague suggests a collapsed subprocess in each model, since it \"hides the details and links to the content\".",
+    "question": "What do you recommend?",
+    "options": [
+      {
+        "text": "A collapsed subprocess, linked from the other two models",
+        "correct": false,
+        "why": "The drill-down link opens content inside the same diagram. It cannot point to another process."
+      },
+      {
+        "text": "A process of its own, called by a call activity",
+        "correct": true,
+        "why": "Call activities exist for reuse. The child has its own definition, versions and deployments."
+      },
+      {
+        "text": "An expanded subprocess, copied via an element template",
+        "correct": false,
+        "why": "Templates configure one element. They do not carry the content of a subprocess, and copies drift apart."
+      },
+      {
+        "text": "An event subprocess, since it can be triggered from anywhere",
+        "correct": false,
+        "why": "Only from within its own scope. It belongs to one process as well."
+      }
+    ],
+    "trap": "Collapsed means reusable.",
+    "reality": "Collapsed or expanded is display only. Embedded = part of the parent. Call activity = separate definition, reusable, deployed on its own.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/embedded-subprocesses/"
+  },
+  {
+    "id": "inclusive-without-default",
+    "domain": "bpmn",
+    "topic": "Inclusive gateway",
+    "scenario": "After an order, customers are informed by e-mail, SMS, or both, depending on what they have on file. The model has an inclusive gateway with the conditions =email != null and =phone != null, and no default flow. A batch import now brings in customers with neither. A colleague wants to swap the gateway for a parallel one \"because inclusive gateways fail when nothing matches\".",
+    "question": "What is the right change?",
+    "options": [
+      {
+        "text": "Switch to a parallel gateway and let the tasks skip missing data",
+        "correct": false,
+        "why": "A parallel gateway ignores conditions. Every customer would get both tasks, even without a phone number."
+      },
+      {
+        "text": "Switch to an exclusive gateway and order the flows by priority",
+        "correct": false,
+        "why": "It takes exactly one flow. Customers with both channels would get one message only."
+      },
+      {
+        "text": "Keep the inclusive gateway and add a default flow",
+        "correct": true,
+        "why": "If no condition is true, the default flow is taken. Without one, the gateway raises an incident."
+      },
+      {
+        "text": "Leave the model alone, since a token without a match simply waits",
+        "correct": false,
+        "why": "It does not wait. It becomes an incident that somebody has to resolve."
+      }
+    ],
+    "trap": "An inclusive gateway always finds a path.",
+    "reality": "Inclusive = every true condition, at least one. Default flow = the safety net when none is true.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/inclusive-gateways/inclusive-gateways/"
+  },
+  {
+    "id": "reminder-and-deadline",
+    "domain": "bpmn",
+    "topic": "Timer boundary event",
+    "scenario": "A manager has to approve an invoice in a user task. Requirements: send a reminder every 2 days, at most 3 times, while the task stays open. After 10 days, take the task away and escalate to the head of department.",
+    "question": "Which boundary events on the user task do this?",
+    "options": [
+      {
+        "text": "Interrupting timer with cycle R3/P2D, non-interrupting timer with duration P10D",
+        "correct": false,
+        "why": "The wrong way round. Cycles are not allowed on interrupting boundary timers, and the task would survive the deadline."
+      },
+      {
+        "text": "Non-interrupting timer with duration P2D, interrupting timer with duration P10D",
+        "correct": false,
+        "why": "A duration fires once. You get one reminder in place of three."
+      },
+      {
+        "text": "Interrupting timer with duration P10D, with the reminders in a loop behind it",
+        "correct": false,
+        "why": "Interrupting ends the task. Reminders after that remind nobody."
+      },
+      {
+        "text": "Non-interrupting timer with cycle R3/P2D, interrupting timer with duration P10D",
+        "correct": true,
+        "why": "The cycle fires three times without touching the task. The second timer cancels the task and leaves through its own path."
+      }
+    ],
+    "trap": "Interrupting is only about where the arrow goes.",
+    "reality": "Non-interrupting + cycle = repeat while the task lives. Interrupting + duration = take it away.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/timer-events/"
+  },
+  {
+    "id": "cancel-anytime",
+    "domain": "bpmn",
+    "topic": "Event subprocess",
+    "scenario": "A booking process has 14 activities at the top level, some in parallel. The customer may cancel at any point. Then all open work has to stop, and a clean-up has to run that reads the variables of the booking. The first draft has an interrupting message boundary event on each of the 14 activities.",
+    "question": "What is the simplest model that meets the requirements?",
+    "options": [
+      {
+        "text": "One event subprocess with an interrupting message start event",
+        "correct": true,
+        "why": "It is active for the whole scope. The message terminates everything in the scope, and the subprocess can read the process variables."
+      },
+      {
+        "text": "One message start event for a second process that does the clean-up",
+        "correct": false,
+        "why": "That starts an unrelated instance. The booking continues as if nothing had happened."
+      },
+      {
+        "text": "One event-based gateway in front of each activity",
+        "correct": false,
+        "why": "It waits for the next event before an activity starts. It does nothing for an activity that is running."
+      },
+      {
+        "text": "One intermediate message catch event in a parallel branch, then a none end event",
+        "correct": false,
+        "why": "The clean-up could run, but the none end event ends only its own branch. The open work continues."
+      }
+    ],
+    "trap": "Cancelling needs a boundary event per activity.",
+    "reality": "Boundary event: one activity or one subprocess. Event subprocess: the whole scope, once.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/event-subprocesses/"
+  },
+  {
+    "id": "data-object-no-effect",
+    "domain": "bpmn",
+    "topic": "Data objects",
+    "scenario": "A business analyst has drawn a data object \"Customer record\" between two service tasks and a data store \"CRM\", with data associations to both tasks. The developer deploys the model. The second task fails because the variable customerRecord does not exist.",
+    "question": "What is the explanation?",
+    "options": [
+      {
+        "text": "The data object needs an item definition with a JSON schema",
+        "correct": false,
+        "why": "Item definitions change nothing. Zeebe does not evaluate data objects."
+      },
+      {
+        "text": "Data objects are documentation, they carry no variables",
+        "correct": true,
+        "why": "Camunda supports the symbols for modeling only. Variables come from jobs, mappings and messages."
+      },
+      {
+        "text": "The data store needs a connector secret for the CRM",
+        "correct": false,
+        "why": "A data store is a symbol, no connection to a system."
+      },
+      {
+        "text": "Data objects are visible in the scope of the first task only",
+        "correct": false,
+        "why": "They are visible in no scope, since they do not exist at runtime."
+      }
+    ],
+    "trap": "What is drawn as data exists as data.",
+    "reality": "Data objects, data stores and annotations explain the diagram. They have no execution semantics.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/bpmn-coverage/"
+  },
+  {
+    "id": "conditional-event-88",
+    "domain": "bpmn",
+    "topic": "BPMN coverage",
+    "scenario": "A BPMN course shows conditional events: \"if temperature rises above 30, start the cooling\". A developer wants to use a conditional boundary event in a process on a Camunda 8.8 cluster, so that a long-running user task is interrupted as soon as the variable riskLevel becomes \"high\".",
+    "question": "What do you tell them?",
+    "options": [
+      {
+        "text": "It works, as long as the condition is written as a FEEL expression",
+        "correct": false,
+        "why": "The syntax is not the problem. The element has no implementation in this version."
+      },
+      {
+        "text": "It works for boundary events, but not for start events",
+        "correct": false,
+        "why": "In 8.8 neither can be executed."
+      },
+      {
+        "text": "8.8 cannot execute them. Use a message boundary event",
+        "correct": true,
+        "why": "The symbol can be drawn, but the engine of 8.8 does not support it. A message boundary event does the job."
+      },
+      {
+        "text": "Use an exclusive gateway behind the task, since it evaluates continuously",
+        "correct": false,
+        "why": "A gateway evaluates once, when the token arrives. While the task is open, nothing arrives."
+      }
+    ],
+    "trap": "BPMN has it, so the engine has it.",
+    "reality": "Check the BPMN coverage page of your version. Academy courses may already show a newer one.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/bpmn-coverage/"
+  },
+  {
+    "id": "adhoc-completion-cancel",
+    "domain": "bpmn",
+    "topic": "Ad-hoc subprocess",
+    "scenario": "In a claims process, an ad-hoc subprocess starts three checks at once: fraud, coverage and damage. The completion condition is =rejected = true. Nothing else is configured. The fraud check completes first and sets rejected to true, while the other two are still open.",
+    "question": "What happens to the open checks?",
+    "options": [
+      {
+        "text": "They go on, and the subprocess completes when the last one is done",
+        "correct": false,
+        "why": "That is the behaviour with cancelRemainingInstances set to false."
+      },
+      {
+        "text": "They go on, and the condition is checked again after the last one",
+        "correct": false,
+        "why": "It is checked after every completed inner element, and the first hit is enough."
+      },
+      {
+        "text": "They become incidents, since their scope has gone",
+        "correct": false,
+        "why": "Terminating is a normal transition. No incident is created."
+      },
+      {
+        "text": "They are terminated, and the process leaves the ad-hoc subprocess",
+        "correct": true,
+        "why": "cancelRemainingInstances defaults to true. Once the condition is met, remaining instances are cancelled."
+      }
+    ],
+    "trap": "Started activities are always finished.",
+    "reality": "completionCondition is evaluated after each inner element. Default: cancel the rest. Set cancelRemainingInstances to false to wait for them.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/ad-hoc-subprocesses/ad-hoc-subprocesses/"
+  },
+  {
+    "id": "adhoc-structure",
+    "domain": "bpmn",
+    "topic": "Ad-hoc subprocess",
+    "scenario": "You build a toolbox for support agents as an ad-hoc subprocess. \"Create ticket\" and \"Search knowledge base\" stand alone. \"Request refund\" must always be followed by \"Approve refund\". A colleague adds a start event in front of each of them and an end event behind them, as in any other subprocess.",
+    "question": "What has to change before this can be deployed?",
+    "options": [
+      {
+        "text": "Remove the start and end events and connect only the two refund activities",
+        "correct": true,
+        "why": "An ad-hoc subprocess must not contain start or end events. Sequence flows inside are fine where elements depend on each other."
+      },
+      {
+        "text": "Keep one start event and connect it to all of the activities",
+        "correct": false,
+        "why": "Even one is not allowed. Elements are activated by ID, not by a start event."
+      },
+      {
+        "text": "Remove all sequence flows, since ad-hoc activities must be independent",
+        "correct": false,
+        "why": "They may be connected. That gives you a structured sequence within the subprocess."
+      },
+      {
+        "text": "Move the refund part into a call activity, since ad-hoc allows single tasks only",
+        "correct": false,
+        "why": "Not required. A flow of several elements is allowed."
+      }
+    ],
+    "trap": "An ad-hoc subprocess is built like an embedded one.",
+    "reality": "At least one activity, no start event, no end event. Sequence flows allowed.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/ad-hoc-subprocesses/ad-hoc-subprocesses/"
+  },
+  {
+    "id": "adhoc-output-order",
+    "domain": "bpmn",
+    "topic": "Ad-hoc subprocess",
+    "scenario": "An ad-hoc subprocess activates [\"quoteA\", \"quoteB\", \"quoteC\"] and collects results with outputCollection = quotes and outputElement = =price. The next gateway reads quotes[1] as the price of supplier A, as you know it from a parallel multi-instance. In tests it is right, in production it is often wrong.",
+    "question": "Why?",
+    "options": [
+      {
+        "text": "FEEL lists start at 0, so quotes[1] is supplier B",
+        "correct": false,
+        "why": "FEEL lists start at 1. The index is right, the assumption about the order is not."
+      },
+      {
+        "text": "Results are stored in order of completion, not of input",
+        "correct": true,
+        "why": "This is the difference to multi-instance, where every result goes to the index of its input element."
+      },
+      {
+        "text": "Parallel activities overwrite each other, so one result is missing",
+        "correct": false,
+        "why": "Nothing is lost here. All three are in the list."
+      },
+      {
+        "text": "The collection is local, so the gateway reads an older variable",
+        "correct": false,
+        "why": "Then the value would be missing or old in every case. It depends on speed."
+      }
+    ],
+    "trap": "Output collections keep the input order.",
+    "reality": "Multi-instance: position = input index. Ad-hoc: position = completion order. Put the supplier into the output element.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/ad-hoc-subprocesses/ad-hoc-subprocesses/"
+  },
+  {
+    "id": "agent-vs-llm-call",
+    "domain": "bpmn",
+    "topic": "Agentic orchestration",
+    "scenario": "A team wants to \"add an AI agent\" to its complaint process. Each incoming e-mail has to be assigned to one of five categories. After that, a gateway routes to one of five fixed paths. No further information is needed, and there are no follow-up questions.",
+    "question": "What do you suggest?",
+    "options": [
+      {
+        "text": "An AI Agent Sub-process with the five paths as tools",
+        "correct": false,
+        "why": "It would work, but hands a fixed decision to a loop with more cost, more model calls and less control."
+      },
+      {
+        "text": "An AI Agent Task with a feedback loop until the category is certain",
+        "correct": false,
+        "why": "There is nothing to feed back. The second call sees the same e-mail."
+      },
+      {
+        "text": "A single LLM call through a connector, followed by the gateway",
+        "correct": true,
+        "why": "One prompt, one answer, a fixed path. Without a loop and without choosing tools, there is nothing for an agent to do."
+      },
+      {
+        "text": "An ad-hoc subprocess in which all five paths are active",
+        "correct": false,
+        "why": "All five paths would run. The requirement is one."
+      }
+    ],
+    "trap": "Anything with an LLM is an agent.",
+    "reality": "Agent = a loop in which the model picks tools and decides when to stop. A single call on a fixed path is none. Use agents where the path cannot be defined up front.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/agentic-orchestration/ai-agents/"
+  },
+  {
+    "id": "agent-memory-storage",
+    "domain": "bpmn",
+    "topic": "AI Agent memory",
+    "scenario": "A support agent talks to customers for weeks, with long tool results. The conversation is kept in the default memory. After a while, the process runs into the size limit for variables. The team also wants to keep the ability to continue conversations after a month.",
+    "question": "Which change solves this?",
+    "options": [
+      {
+        "text": "Use Camunda document storage and leave the TTL at the cluster default",
+        "correct": false,
+        "why": "Solves the size, but the history is gone once the default TTL has passed."
+      },
+      {
+        "text": "Keep in-process storage and reduce the context window to 5",
+        "correct": false,
+        "why": "The window limits what is sent to the model. The stored conversation stays as it is."
+      },
+      {
+        "text": "Keep in-process storage and raise the maximum number of model calls",
+        "correct": false,
+        "why": "That allows more calls, which makes the conversation longer still."
+      },
+      {
+        "text": "Use Camunda document storage and set a matching TTL",
+        "correct": true,
+        "why": "Messages go to a JSON document, so the variable limit no longer applies. Documents expire, hence the TTL."
+      }
+    ],
+    "trap": "The context window limits the memory.",
+    "reality": "In-process: visible in Operate, limited by variable size. Document storage: no such limit, not visible in Operate, needs a fitting TTL.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/connectors/out-of-the-box-connectors/agentic-ai-aiagent-subprocess/"
+  },
+  {
+    "id": "agent-context-window",
+    "domain": "bpmn",
+    "topic": "AI Agent memory",
+    "scenario": "An AI agent helps customers with insurance questions. The context window size is not configured. After a long chat, the agent asks for the policy number again, although the customer gave it in the first message. It still follows the rules from the system prompt.",
+    "question": "What is the most likely cause?",
+    "options": [
+      {
+        "text": "The oldest messages are no longer sent to the model",
+        "correct": true,
+        "why": "By default, the latest 20 messages are sent. The oldest are left out first, the system prompt always stays."
+      },
+      {
+        "text": "The agent has reached the limit of 10 model calls",
+        "correct": false,
+        "why": "Then the agent would stop with an error. It would not ask questions."
+      },
+      {
+        "text": "The memory has been deleted because the job timeout expired",
+        "correct": false,
+        "why": "Memory does not depend on the job timeout."
+      },
+      {
+        "text": "The system prompt has overwritten the first user message",
+        "correct": false,
+        "why": "They are separate messages. The system prompt does not replace anything."
+      }
+    ],
+    "trap": "The model always sees the full conversation.",
+    "reality": "Context window default: 20 messages, oldest out first, system prompt kept. Put facts that must survive into variables and the prompt.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/connectors/out-of-the-box-connectors/agentic-ai-aiagent-subprocess/"
+  },
+  {
+    "id": "agent-model-calls",
+    "domain": "bpmn",
+    "topic": "AI Agent limits",
+    "scenario": "An AI agent has to collect data from 15 suppliers and calls one tool per step. In tests with three suppliers, everything works. In production, the agent fails before it is done. Nothing has been configured under \"Limits\".",
+    "question": "What is the reason, and what is the right reaction?",
+    "options": [
+      {
+        "text": "The default of 20 messages has been reached. Raise the context window",
+        "correct": false,
+        "why": "A full window drops old messages. It does not stop the agent."
+      },
+      {
+        "text": "The default of 10 model calls has been reached. Raise the limit",
+        "correct": true,
+        "why": "The limit protects against endless loops. 15 steps need more than 10 calls. Raise it on purpose and watch the cost."
+      },
+      {
+        "text": "The default of 3 retries has been used up. Raise the retries",
+        "correct": false,
+        "why": "Retries concern failed jobs. Here every single call succeeded."
+      },
+      {
+        "text": "The ad-hoc subprocess allows each tool once. Copy the tool 15 times",
+        "correct": false,
+        "why": "Tools may be called any number of times."
+      }
+    ],
+    "trap": "An agent runs until it is done.",
+    "reality": "Maximum model calls defaults to 10. Set a limit at the LLM provider as well.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/connectors/out-of-the-box-connectors/agentic-ai-aiagent-subprocess/"
+  },
+  {
+    "id": "agent-human-approval",
+    "domain": "bpmn",
+    "topic": "Human in the loop",
+    "scenario": "An AI agent may issue refunds with the tool \"Refund customer\". Audit demands that refunds above 500 EUR are approved by a person, provably and regardless of what the model says. The team has added \"Always ask a human for refunds above 500 EUR\" to the system prompt.",
+    "question": "What is the reliable solution?",
+    "options": [
+      {
+        "text": "Offer the approval as a second tool and describe when to use it",
+        "correct": false,
+        "why": "The model would still decide whether to use it. That is a recommendation, no control."
+      },
+      {
+        "text": "Repeat the rule in the description of the refund tool",
+        "correct": false,
+        "why": "Same weakness as the system prompt. A model can ignore text."
+      },
+      {
+        "text": "Model the tool as gateway, user task and refund",
+        "correct": true,
+        "why": "The agent only starts the tool. What happens inside is BPMN, so the approval is enforced and recorded."
+      },
+      {
+        "text": "Lower the limit for model calls so that the agent has to stop",
+        "correct": false,
+        "why": "That ends long runs. It says nothing about the amount."
+      }
+    ],
+    "trap": "A clear prompt is a control.",
+    "reality": "LLM decides, BPMN enforces. Rules that must hold belong in gateways, DMN and user tasks, not in a prompt.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/agentic-orchestration/ai-agents/"
+  },
+  {
+    "id": "mcp-saas-stdio",
+    "domain": "bpmn",
+    "topic": "MCP Client",
+    "scenario": "An AI agent on Camunda SaaS is to use the tools of an MCP server. The server is a command-line program that communicates over standard input and output. A developer cannot find a setting for it in the MCP Remote Client connector.",
+    "question": "What is the situation?",
+    "options": [
+      {
+        "text": "STDIO needs the MCP Remote Client connector with the path of the program as URL",
+        "correct": false,
+        "why": "The remote connector speaks HTTP only."
+      },
+      {
+        "text": "STDIO is configured on the ad-hoc subprocess, no connector is needed",
+        "correct": false,
+        "why": "The agent needs a connector to reach the server."
+      },
+      {
+        "text": "STDIO is available on SaaS once a connector secret holds the command",
+        "correct": false,
+        "why": "Secrets are values. They start no processes."
+      },
+      {
+        "text": "STDIO needs the MCP Client connector in a runtime of your own",
+        "correct": true,
+        "why": "The runtime starts and manages the process, and it can connect to SaaS. This connector is not offered on SaaS directly."
+      }
+    ],
+    "trap": "One MCP connector fits all servers.",
+    "reality": "Remote Client: HTTP, configured in the properties panel, available on SaaS. MCP Client: STDIO and HTTP, persistent connections, configured in the connector runtime.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/early-access/alpha/mcp-client/"
+  },
+  {
+    "id": "template-hidden-binding",
+    "domain": "bpmn",
+    "topic": "Element templates",
+    "scenario": "Your team offers a \"Create invoice\" element template to business modelers. They should fill in customer and amount, but must never see or change the job type create-invoice:1.",
+    "code": "{\n  \"label\": \"Job type\",\n  \"type\": \"String\",\n  \"value\": \"create-invoice:1\",\n  \"binding\": { \"type\": \"zeebe:taskDefinition\", \"property\": \"type\" }\n}",
+    "question": "What do you change?",
+    "options": [
+      {
+        "text": "Set \"type\" to \"Hidden\" and keep the binding",
+        "correct": true,
+        "why": "Hidden properties are applied with their value but not shown in the properties panel."
+      },
+      {
+        "text": "Remove the property and document the job type in the description",
+        "correct": false,
+        "why": "Then the task has no job type at all."
+      },
+      {
+        "text": "Change the binding to zeebe:taskHeader",
+        "correct": false,
+        "why": "The value would become a header. The job type would be missing."
+      },
+      {
+        "text": "Set \"label\" to an empty string",
+        "correct": false,
+        "why": "The field would still be there and editable, just without a label."
+      }
+    ],
+    "trap": "Every property of a template is shown.",
+    "reality": "Template = fields plus bindings. \"Hidden\" fixes technical values, zeebe:input binds what users fill in.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/element-templates/defining-templates/"
+  },
+  {
+    "id": "template-new-version",
+    "domain": "bpmn",
+    "topic": "Element templates",
+    "scenario": "Version 1 of an element template is used in 30 diagrams. You add a required field, set the version number to 2 and publish it to the project. A colleague expects all 30 diagrams to ask for the new field from now on.",
+    "question": "What happens?",
+    "options": [
+      {
+        "text": "All 30 diagrams are updated when they are opened the next time",
+        "correct": false,
+        "why": "Opening offers the update. It does not apply it."
+      },
+      {
+        "text": "Nothing, until somebody updates the elements there",
+        "correct": true,
+        "why": "Diagrams keep the version they have applied. Users can update or stay on the old one."
+      },
+      {
+        "text": "Running instances switch to version 2 with the next task",
+        "correct": false,
+        "why": "Templates exist at modeling time. The engine knows only the resulting BPMN."
+      },
+      {
+        "text": "Publishing fails, since version 1 is still in use",
+        "correct": false,
+        "why": "Only a version number that is not higher, or an ID already used elsewhere, prevents publishing."
+      }
+    ],
+    "trap": "Templates are references, like a library.",
+    "reality": "Templates are applied by version. New version: publish, update the element in the diagram, deploy the process.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/web-modeler/element-templates/manage-element-templates/"
+  },
+  {
+    "id": "email-documents",
+    "domain": "bpmn",
+    "topic": "Document handling",
+    "scenario": "An e-mail connector reads messages with PDF attachments of up to 8 MB. The next step forwards all PDFs to the accounting department, with a second e-mail connector. An architect objects that the files will exceed the variable size limit.",
+    "question": "What is right?",
+    "options": [
+      {
+        "text": "The objection is right, so the files have to go to an external storage first",
+        "correct": false,
+        "why": "That is what the document store is for. No extra step is needed."
+      },
+      {
+        "text": "The variable holds Base64 text, so it has to be split into parts",
+        "correct": false,
+        "why": "The connector returns references, no content."
+      },
+      {
+        "text": "The variable holds references. Pass them to the Attachment field",
+        "correct": true,
+        "why": "attachments is a list of references with store, ID and metadata. The content stays in the document store."
+      },
+      {
+        "text": "The second connector cannot send attachments, so a job worker is needed",
+        "correct": false,
+        "why": "The outbound e-mail connector has been able to do that since 8.7."
+      }
+    ],
+    "trap": "Files travel through the process as variables.",
+    "reality": "Camunda documents are references in variables. One document or a list can go straight into the Attachment field.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/connectors/out-of-the-box-connectors/email/"
+  },
+  {
+    "id": "idp-structured",
+    "domain": "bpmn",
+    "topic": "IDP",
+    "scenario": "An insurer receives two kinds of documents: its own accident form, on which every field is always in the same place, and free-text reports from doctors. Both should end up as process variables. The team wants to build one extraction project for both.",
+    "question": "Which approach fits?",
+    "options": [
+      {
+        "text": "Unstructured extraction for the form, structured extraction for the reports",
+        "correct": false,
+        "why": "The other way round. Reports have no fixed positions to rely on."
+      },
+      {
+        "text": "Structured extraction for both, with a template per doctor",
+        "correct": false,
+        "why": "Free text has no layout, not even per author."
+      },
+      {
+        "text": "No IDP for either, since form fields can be read with FEEL",
+        "correct": false,
+        "why": "FEEL works on data. A scanned form is an image."
+      },
+      {
+        "text": "Structured extraction for the form, unstructured extraction for the reports",
+        "correct": true,
+        "why": "A fixed layout suits structured extraction. Free text needs an LLM that finds the information wherever it is."
+      }
+    ],
+    "trap": "One extraction method for all documents.",
+    "reality": "Structured: fixed layout, data in fixed places. Unstructured: free text, extracted by an LLM.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/web-modeler/idp/idp-key-concepts/"
+  },
+  {
+    "id": "dmn-use-case",
+    "domain": "dmn",
+    "topic": "Use of DMN",
+    "scenario": "An insurer wants to introduce DMN and looks for a pilot. Four candidates are on the table. The company expects the business side to maintain the logic itself.",
+    "question": "Which one suits DMN best?",
+    "options": [
+      {
+        "text": "Setting the premium class of each application from its risk data",
+        "correct": true,
+        "why": "A repeated operational decision with clear inputs, a clear output and rules that change. That is the purpose of DMN."
+      },
+      {
+        "text": "Deciding whether the company should enter the Italian market next year",
+        "correct": false,
+        "why": "A one-off strategic decision. There is nothing to repeat or automate."
+      },
+      {
+        "text": "Coordinating the order in which departments work on a large claim",
+        "correct": false,
+        "why": "Order, people and waiting are a process, so BPMN."
+      },
+      {
+        "text": "Storing all policies with their history for the tax audit",
+        "correct": false,
+        "why": "That is data storage. DMN decides, it stores nothing."
+      }
+    ],
+    "trap": "DMN is for important decisions.",
+    "reality": "DMN is for frequent operational decisions with rules. BPMN is for sequence, people and waiting.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/dmn/dmn/"
+  },
+  {
+    "id": "dmn-first-order",
+    "domain": "dmn",
+    "topic": "FIRST",
+    "scenario": "A discount table has the rules 1) amount >= 1000: 15%, 2) amount >= 500: 10%, 3) no condition: 0%. The hit policy is FIRST. A colleague sorts the table in ascending order \"for readability\", so that the rule without a condition is at the top. An order of 1200 EUR comes in.",
+    "question": "Which discount does it get now?",
+    "options": [
+      {
+        "text": "15%",
+        "correct": false,
+        "why": "That was the result before sorting. FIRST does not look for the most specific rule."
+      },
+      {
+        "text": "0%",
+        "correct": true,
+        "why": "With FIRST, the order of the rules is part of the logic. The rule without a condition matches everything and is now first."
+      },
+      {
+        "text": "10%",
+        "correct": false,
+        "why": "Rule 2 matches, but is not the first match in either order."
+      },
+      {
+        "text": "None, an incident is raised",
+        "correct": false,
+        "why": "Several matches are fine for FIRST. UNIQUE would raise an incident here."
+      }
+    ],
+    "trap": "Sorting rules is cosmetic.",
+    "reality": "FIRST: top to bottom, the first match wins. Catch-all at the end. With UNIQUE, order does not matter because rules must not overlap.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/dmn/decision-table-hit-policy/"
+  },
+  {
+    "id": "dmn-knowledge-source",
+    "domain": "dmn",
+    "topic": "DRD elements",
+    "scenario": "In a DRD, the decision \"Credit limit\" is connected to the input data \"Income\" and to the knowledge source \"Policy handbook 2026\". A new colleague asks whether the decision fails in the engine if the handbook is not available.",
+    "question": "What do you answer?",
+    "options": [
+      {
+        "text": "Yes. The engine loads it before evaluating the decision",
+        "correct": false,
+        "why": "Nothing is loaded. There is not even a place for an address that the engine would use."
+      },
+      {
+        "text": "Yes, if the decision is a literal expression",
+        "correct": false,
+        "why": "The kind of decision logic makes no difference."
+      },
+      {
+        "text": "No, it has no effect on the evaluation",
+        "correct": true,
+        "why": "A knowledge source names the authority behind the rules: a law, a policy, an expert."
+      },
+      {
+        "text": "No, since the engine has cached it at deployment",
+        "correct": false,
+        "why": "There is nothing to cache."
+      }
+    ],
+    "trap": "Every element in a DRD is evaluated.",
+    "reality": "Decisions are evaluated. Input data and knowledge sources explain the diagram.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/dmn/decision-requirements-graph/"
+  },
+  {
+    "id": "dmn-multi-output",
+    "domain": "dmn",
+    "topic": "DRD",
+    "scenario": "The decision with the ID riskRating (name: \"Risk Rating\") has two outputs, level and score, and hit policy UNIQUE. The decision \"Interest rate\" requires it and should use the level as an input.",
+    "question": "Which input expression is right?",
+    "options": [
+      {
+        "text": "level",
+        "correct": false,
+        "why": "That works for a process variable of that name. The result of the decision is nested."
+      },
+      {
+        "text": "Risk Rating.level",
+        "correct": false,
+        "why": "It is the ID that counts, not the name."
+      },
+      {
+        "text": "riskRating[1].level",
+        "correct": false,
+        "why": "UNIQUE returns a single context. A list comes from COLLECT or RULE ORDER."
+      },
+      {
+        "text": "riskRating.level",
+        "correct": true,
+        "why": "With several outputs, the values are grouped under the ID of the required decision."
+      }
+    ],
+    "trap": "Outputs of a required decision are available directly.",
+    "reality": "One output: decisionId. Several outputs: decisionId.outputName. With COLLECT or RULE ORDER: a list.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/dmn/decision-requirements-graph/"
+  },
+  {
+    "id": "dmn-delete-drg",
+    "domain": "dmn",
+    "topic": "Resource deletion",
+    "scenario": "A DRD contains the decisions Eligibility, Discount and Shipping. In Operate, a developer wants to remove only an old version of Discount, opens it on the Decisions page, and clicks Delete.",
+    "question": "What is deleted?",
+    "options": [
+      {
+        "text": "The whole DRD version, including Eligibility and Shipping",
+        "correct": true,
+        "why": "Decisions are deployed and deleted together with their DRD."
+      },
+      {
+        "text": "Discount only, the other two stay",
+        "correct": false,
+        "why": "There is no way to delete one decision out of a DRD."
+      },
+      {
+        "text": "Discount and all decisions that require it",
+        "correct": false,
+        "why": "Dependencies play no role. Everything in the DRD goes."
+      },
+      {
+        "text": "Nothing, since only whole DRDs can be selected",
+        "correct": false,
+        "why": "The button is available for a decision. That is what makes it dangerous."
+      }
+    ],
+    "trap": "Delete affects what you have selected.",
+    "reality": "One decision deleted = its DRD deleted. If it was the only version, processes that call it can run into incidents.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/operate/userguide/delete-resources/"
+  },
+  {
+    "id": "form-expression-field",
+    "domain": "forms",
+    "topic": "Expression field",
+    "scenario": "An expense form has the fields net and taxRate. The gross amount should be calculated while the user is typing, be displayed in a text, and be available to the process after submission. A developer plans a service task behind the user task for the calculation.",
+    "question": "What is the simplest solution?",
+    "options": [
+      {
+        "text": "An expression field with key gross and the formula as target value",
+        "correct": true,
+        "why": "It computes from the form state and writes the result to its key. Other components and the process can use it."
+      },
+      {
+        "text": "A text view with the template {{net * (1 + taxRate)}}",
+        "correct": false,
+        "why": "It displays the value, but a text view has no key. Nothing reaches the process."
+      },
+      {
+        "text": "A number field with the formula as default value",
+        "correct": false,
+        "why": "Defaults apply once, when the form is loaded. They do not follow the input."
+      },
+      {
+        "text": "An input mapping on the user task with the formula",
+        "correct": false,
+        "why": "It runs before the form opens. The user has not typed anything yet."
+      }
+    ],
+    "trap": "Forms only collect input, the process calculates.",
+    "reality": "Expression field = a computed value with a key. \"Compute on\" decides between every change and submission.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/forms/form-element-library/forms-element-library-expression/"
+  },
+  {
+    "id": "form-text-number",
+    "domain": "forms",
+    "topic": "Data types",
+    "scenario": "The process variable amount is the number 250. A form shows it in a text field with the key amount, so that a clerk can correct it. The clerk changes nothing and submits. Behind the user task, an exclusive gateway with the condition =amount > 100 raises an incident.",
+    "question": "Why?",
+    "options": [
+      {
+        "text": "Unchanged fields are not submitted, so amount has been deleted",
+        "correct": false,
+        "why": "Fields are submitted with their current value, changed or not."
+      },
+      {
+        "text": "The text field writes \"250\" back as a string",
+        "correct": true,
+        "why": "Text fields convert to string on submission. Comparing a string to a number gives null, so the gateway fails."
+      },
+      {
+        "text": "Form variables are local to the user task and not visible to the gateway",
+        "correct": false,
+        "why": "They are merged into the process when the task completes."
+      },
+      {
+        "text": "The gateway was evaluated before the form had been submitted",
+        "correct": false,
+        "why": "It is reached after the task has completed."
+      }
+    ],
+    "trap": "A field gives back the type it was given.",
+    "reality": "Text field: always a string. Use a number field for numbers. FEEL does not convert types in a comparison.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/forms/form-element-library/forms-element-library-textfield/"
+  },
+  {
+    "id": "form-table-headers",
+    "domain": "forms",
+    "topic": "Table",
+    "scenario": "A form should show open invoices in a table. The variable invoices is a list of objects, for example {\"no\": \"R-1\", \"sum\": 120}. The columns are to be defined dynamically through an expression in \"Headers source\".",
+    "question": "What does the expression have to return?",
+    "options": [
+      {
+        "text": "[\"no\", \"sum\"]",
+        "correct": false,
+        "why": "Plain strings carry no label. A list of objects is expected."
+      },
+      {
+        "text": "{\"no\": \"Number\", \"sum\": \"Total\"}",
+        "correct": false,
+        "why": "This is one object. A list is expected, which also fixes the order."
+      },
+      {
+        "text": "[{\"label\": \"Number\", \"key\": \"no\"}, {\"label\": \"Total\", \"key\": \"sum\"}]",
+        "correct": true,
+        "why": "Each column needs the text to display and the property to read from the row."
+      },
+      {
+        "text": "[{\"name\": \"Number\", \"value\": \"no\"}, {\"name\": \"Total\", \"value\": \"sum\"}]",
+        "correct": false,
+        "why": "Right structure, wrong property names."
+      }
+    ],
+    "trap": "Headers are derived from the data.",
+    "reality": "Headers source: list of {label, key}. Data source: expression that returns a list of row objects.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/forms/configuration/forms-config-table-data-binding/"
+  },
+  {
+    "id": "form-public-start",
+    "domain": "forms",
+    "topic": "Start form",
+    "scenario": "A city wants citizens without a Camunda account to start a process on SaaS by filling in a form. The form exists and is linked to the start event. Process and form are deployed, and employees can start it in Tasklist.",
+    "question": "What is missing for the citizens?",
+    "options": [
+      {
+        "text": "Create a webhook connector and embed the form in a web page",
+        "correct": false,
+        "why": "Possible, but a detour. SaaS offers public forms out of the box."
+      },
+      {
+        "text": "Invite the citizens to the project as viewers",
+        "correct": false,
+        "why": "Viewers are members of the organization and see diagrams. That is far too much."
+      },
+      {
+        "text": "Share the diagram with a sharing link",
+        "correct": false,
+        "why": "It shows the diagram in read-only mode. Nobody can start anything with it."
+      },
+      {
+        "text": "Activate public access on the start event and redeploy",
+        "correct": true,
+        "why": "After deployment, the Publication tab shows a link that can be shared with anyone."
+      }
+    ],
+    "trap": "Starting a process always needs a login.",
+    "reality": "Public start forms: SaaS only, switched on per start event, active after deployment, switched off the same way.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/web-modeler/advanced-modeling/publish-public-processes/"
+  },
+  {
+    "id": "webhook-url-per-cluster",
+    "domain": "connectors",
+    "topic": "Webhook",
+    "scenario": "A process with a webhook start event runs on the SaaS clusters dev and prod, with the same webhook ID on both. A partner integrated and tested against dev. After go-live, the partner's calls still return success, but no instance ever appears on prod.",
+    "question": "What is the most likely cause?",
+    "options": [
+      {
+        "text": "The partner still calls the URL of the dev cluster",
+        "correct": true,
+        "why": "The base URL contains the region and the cluster ID. Same webhook ID, different address."
+      },
+      {
+        "text": "The webhook ID may only be used once per organization, so dev wins",
+        "correct": false,
+        "why": "The ID has to be unique within a cluster. Two clusters may share it."
+      },
+      {
+        "text": "The prod webhook must be released in Console before it accepts calls",
+        "correct": false,
+        "why": "Deploying activates the endpoint. And a call to an inactive one would not succeed."
+      },
+      {
+        "text": "Both clusters got the call, and prod dropped it as a duplicate",
+        "correct": false,
+        "why": "A call goes to exactly one cluster. Clusters do not share requests."
+      }
+    ],
+    "trap": "Same webhook ID, same URL.",
+    "reality": "Webhook URL: base URL of the cluster plus /inbound/ plus the webhook ID. Every stage has its own.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/connectors/protocol/http-webhook/"
+  },
+  {
+    "id": "webhook-correlation-keys",
+    "domain": "connectors",
+    "topic": "Webhook correlation",
+    "scenario": "A process waits at an intermediate webhook connector for a payment confirmation. The process variable is called orderId. The payment provider sends {\"reference\": \"4711\", \"state\": \"paid\"}, where reference is the order number.",
+    "question": "How do you set the two correlation keys?",
+    "options": [
+      {
+        "text": "Process: =request.body.reference, payload: =orderId",
+        "correct": false,
+        "why": "Swapped. The subscription knows no request, and the runtime knows no process variables."
+      },
+      {
+        "text": "Process: =orderId, payload: =request.body.reference",
+        "correct": true,
+        "why": "The first one defines the subscription from process variables. The second one is read from the request in the connector runtime."
+      },
+      {
+        "text": "Process: =orderId, payload: =orderId",
+        "correct": false,
+        "why": "The request has no orderId, so the key is null."
+      },
+      {
+        "text": "Process: =request.body.reference, payload: =request.body.reference",
+        "correct": false,
+        "why": "When the element is entered, no request exists yet."
+      }
+    ],
+    "trap": "A webhook needs one correlation key.",
+    "reality": "Process key: evaluated in the engine, on entering the element. Payload key: evaluated in the connector runtime, per request.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/connectors/protocol/http-webhook/"
+  },
+  {
+    "id": "webhook-activation-condition",
+    "domain": "connectors",
+    "topic": "Webhook",
+    "scenario": "A webhook on an intermediate event should react only if the amount in the request equals the process variable expectedAmount. The activation condition is =request.body.amount = expectedAmount. Although the amounts match, the process never continues.",
+    "question": "Why?",
+    "options": [
+      {
+        "text": "The condition needs a double equals sign",
+        "correct": false,
+        "why": "FEEL compares with a single one."
+      },
+      {
+        "text": "The activation condition is allowed on start events only",
+        "correct": false,
+        "why": "It is available for all webhook elements."
+      },
+      {
+        "text": "The activation condition sees no process variables",
+        "correct": true,
+        "why": "It is evaluated in the connector runtime, where expectedAmount is unknown. Compare the amounts after the event."
+      },
+      {
+        "text": "The condition is evaluated before the request body has been parsed",
+        "correct": false,
+        "why": "request.body is exactly what it is made for."
+      }
+    ],
+    "trap": "FEEL always has access to the process.",
+    "reality": "Activation condition: request only. Match the instance through the correlation key, check the rest with a gateway afterwards.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/connectors/use-connectors/inbound/"
+  },
+  {
+    "id": "webhook-xml-key",
+    "domain": "connectors",
+    "topic": "Webhook",
+    "scenario": "A legacy system can send XML only: <payment><order>4711</order></payment>. The webhook connector is to correlate it to the waiting instance. The payload key =request.body.payment.order always fails.",
+    "question": "What is a working approach?",
+    "options": [
+      {
+        "text": "Set the Content-Type to application/xml so that the body is parsed",
+        "correct": false,
+        "why": "The connector does not parse XML, whatever the header says."
+      },
+      {
+        "text": "Use the correlation key (process) for the XML path",
+        "correct": false,
+        "why": "It is evaluated against process variables and knows no request."
+      },
+      {
+        "text": "Use an activation condition to turn the XML into JSON",
+        "correct": false,
+        "why": "It returns true or false and converts nothing."
+      },
+      {
+        "text": "Have the sender put the order number into a header",
+        "correct": true,
+        "why": "Read it with get value(request.headers, \"x-order-id\"). XML itself reaches the connector as plain text."
+      }
+    ],
+    "trap": "The webhook parses every body.",
+    "reality": "JSON becomes a context, XML stays a string. For correlation, read a header, for example with get value(request.headers, \"x-correlation-id\").",
+    "ref": "https://docs.camunda.io/docs/8.8/components/connectors/protocol/http-webhook/"
+  },
+  {
+    "id": "connector-retry-backoff",
+    "domain": "connectors",
+    "topic": "Retries",
+    "scenario": "A REST connector calls a service that is sometimes gone for about a minute. The task has default settings. In Operate, you find incidents although the service was back quickly. All attempts took place within a second.",
+    "question": "What do you change?",
+    "options": [
+      {
+        "text": "Set a retryBackoff task header, e.g. PT30S",
+        "correct": true,
+        "why": "By default, attempts follow each other without a delay. Bind the header in the element template, and the runtime waits in between."
+      },
+      {
+        "text": "Raise the connection timeout of the connector",
+        "correct": false,
+        "why": "The service answers with an error right away. Waiting longer for an answer does not help."
+      },
+      {
+        "text": "Set a timer boundary event with PT30S on the task",
+        "correct": false,
+        "why": "It leaves the task after 30 seconds. It does not delay any attempt."
+      },
+      {
+        "text": "Raise the retries to 12 and leave the rest",
+        "correct": false,
+        "why": "Twelve attempts without a delay are over in a few seconds too."
+      }
+    ],
+    "trap": "Retries have a built-in pause.",
+    "reality": "Outbound default: 3 retries, no backoff. Change retries on the task definition, the pause with the retryBackoff header.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/connectors/use-connectors/outbound/"
+  },
+  {
+    "id": "connector-secrets-self-managed",
+    "domain": "connectors",
+    "topic": "Secrets",
+    "scenario": "On SaaS, you create connector secrets in Console. A customer runs the connector runtime in Docker, Self-Managed, with default settings. A process uses {{secrets.CRM_TOKEN}}. Security also asks what else a process could read this way.",
+    "question": "What do you answer?",
+    "options": [
+      {
+        "text": "Create CRM_TOKEN in Operate. Only secrets of the same process are readable",
+        "correct": false,
+        "why": "Operate does not manage secrets."
+      },
+      {
+        "text": "Set CRM_TOKEN as an environment variable. Every other one is readable too",
+        "correct": true,
+        "why": "The default secret provider can read every environment variable of the runtime. A configured prefix limits it."
+      },
+      {
+        "text": "Set CRM_TOKEN as a cluster variable in Zeebe. Nothing else is readable",
+        "correct": false,
+        "why": "The engine has no part in secrets."
+      },
+      {
+        "text": "Put CRM_TOKEN into the element template. Nothing else is readable",
+        "correct": false,
+        "why": "Then the secret would be in the model, which is what secrets are meant to avoid."
+      }
+    ],
+    "trap": "Self-Managed has secrets in Console too.",
+    "reality": "SaaS: per cluster in Console. Self-Managed: environment variables of the connector runtime. Set CAMUNDA_CONNECTOR_SECRETPROVIDER_ENVIRONMENT_PREFIX.",
+    "ref": "https://docs.camunda.io/docs/8.8/self-managed/components/connectors/connectors-configuration/"
+  },
+  {
+    "id": "connector-secret-per-cluster",
+    "domain": "connectors",
+    "topic": "Secrets",
+    "scenario": "A process with a Slack connector works on the development cluster. You promote it to the production cluster of the same SaaS organization. The deployment succeeds, and the first instance ends in an incident at the Slack task. The model is identical.",
+    "question": "What is the most likely cause?",
+    "options": [
+      {
+        "text": "The secret has to be approved by the organization owner",
+        "correct": false,
+        "why": "There is no approval. It has to be created on the cluster."
+      },
+      {
+        "text": "The connector has to be installed on the production cluster",
+        "correct": false,
+        "why": "Built-in connectors are available on every SaaS cluster."
+      },
+      {
+        "text": "The secret does not exist on the production cluster",
+        "correct": true,
+        "why": "Connector secrets belong to a cluster. They do not travel with the deployment."
+      },
+      {
+        "text": "The secret is bound to the version of the process",
+        "correct": false,
+        "why": "Secrets know nothing of processes or versions."
+      }
+    ],
+    "trap": "Secrets belong to the organization.",
+    "reality": "Secrets are managed per cluster. Add \"create secrets\" to your checklist for every new stage.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/console/manage-clusters/manage-secrets/"
+  },
+  {
+    "id": "connector-no-code-rest",
+    "domain": "connectors",
+    "topic": "Choosing a connector",
+    "scenario": "A process designer without programming skills has to call the REST API of a weather service (GET, API key in a header) and use the temperature in a gateway. The service is not in the list of built-in connectors.",
+    "question": "What is the fitting way?",
+    "options": [
+      {
+        "text": "A script task with a FEEL expression that loads the URL",
+        "correct": false,
+        "why": "FEEL has no access to the network."
+      },
+      {
+        "text": "The webhook connector, with the service as the caller",
+        "correct": false,
+        "why": "Inbound is the other direction. The weather service does not call you."
+      },
+      {
+        "text": "A job worker in Java, since there is no connector for this service",
+        "correct": false,
+        "why": "Works, but needs code. The generic connector makes that unnecessary."
+      },
+      {
+        "text": "The REST outbound connector, with a result expression",
+        "correct": true,
+        "why": "It can call any HTTP API. Address, header and mapping are set in the properties panel."
+      }
+    ],
+    "trap": "No connector for the product means writing code.",
+    "reality": "Protocol connectors (REST, GraphQL, SOAP and so on) cover services without a connector of their own.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/connectors/connector-types/"
+  },
+  {
+    "id": "feel-age",
+    "domain": "workers",
+    "topic": "FEEL temporal",
+    "scenario": "An insurance application has to be rejected if the applicant is under 18. The variable birthday is a string such as \"2009-03-14\". Four developers propose four expressions for the age in full years.",
+    "question": "Which one is right?",
+    "options": [
+      {
+        "text": "years and months duration(date(birthday), today()).years",
+        "correct": true,
+        "why": "It converts the string and counts calendar years and months, including leap years."
+      },
+      {
+        "text": "(today() - date(birthday)).years",
+        "correct": false,
+        "why": "Subtracting two dates gives a days-time duration. It has days and hours, but no years, so the result is null."
+      },
+      {
+        "text": "today().year - date(birthday).year",
+        "correct": false,
+        "why": "Ignores month and day. Until the birthday, people are one year too old."
+      },
+      {
+        "text": "years and months duration(birthday, today()).years",
+        "correct": false,
+        "why": "birthday is still a string. The function expects dates and returns null."
+      }
+    ],
+    "trap": "Date minus date gives years.",
+    "reality": "Date minus date = days-time duration. For years and months, use years and months duration(from, to).",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/feel/language-guide/feel-temporal-expressions/"
+  },
+  {
+    "id": "feel-append-concatenate",
+    "domain": "workers",
+    "topic": "FEEL lists",
+    "scenario": "A process collects invoice numbers. The variable all is [\"A\", \"B\"], and each step delivers a list, here new = [\"C\", \"D\"]. The output mapping is =append(all, new) with target all. The next task is a multi-instance over all and gets a strange third element.",
+    "question": "What does the list look like, and what would be right?",
+    "options": [
+      {
+        "text": "[\"A\", \"B\", [\"C\", \"D\"]], use insert before(all, 3, new)",
+        "correct": false,
+        "why": "Also inserts one element. The nesting stays."
+      },
+      {
+        "text": "[\"A\", \"B\", [\"C\", \"D\"]], use concatenate(all, new)",
+        "correct": true,
+        "why": "append adds its argument as one element, even if it is a list. concatenate joins lists."
+      },
+      {
+        "text": "[\"C\", \"D\", \"A\", \"B\"], use reverse(append(all, new))",
+        "correct": false,
+        "why": "append adds at the end. The order is not the problem."
+      },
+      {
+        "text": "[\"A\", \"B\", null], use append(all, new[1], new[2])",
+        "correct": false,
+        "why": "Nothing becomes null. This call works only as long as there are exactly two new items."
+      }
+    ],
+    "trap": "append joins two lists.",
+    "reality": "append(list, items...) adds elements. concatenate(list, list) joins. union does the same without duplicates.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/feel/builtin-functions/feel-built-in-functions-list/"
+  },
+  {
+    "id": "feel-every-empty",
+    "domain": "workers",
+    "topic": "FEEL lists",
+    "scenario": "An order is shipped if all items are in stock. The condition is =every i in items satisfies i.stock > 0. Because of a fault in the shop, an order with items = [] arrives.",
+    "question": "Which path does the order take?",
+    "options": [
+      {
+        "text": "It is not shipped, since every is false for an empty list",
+        "correct": false,
+        "why": "That is the behaviour of some. every needs a counterexample to be false."
+      },
+      {
+        "text": "It becomes an incident, since the condition is null",
+        "correct": false,
+        "why": "An empty list is a valid list. The result is a boolean."
+      },
+      {
+        "text": "It is shipped, since every is true for an empty list",
+        "correct": true,
+        "why": "There is no element that violates the condition. Check count(items) > 0 as well."
+      },
+      {
+        "text": "It becomes an incident, since i.stock cannot be resolved",
+        "correct": false,
+        "why": "The condition is never evaluated, as there is no i."
+      }
+    ],
+    "trap": "An empty list satisfies nothing.",
+    "reality": "every on [] = true, some on [] = false. Likewise all([]) = true and any([]) = false.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/feel/language-guide/feel-list-expressions/"
+  },
+  {
+    "id": "feel-context-merge",
+    "domain": "workers",
+    "topic": "FEEL contexts",
+    "scenario": "Default settings and customer settings are to be merged. Customer settings win. Settings missing at the customer keep their default.",
+    "code": "defaults = {\"lang\": \"en\", \"mail\": true}\ncustomer = {\"lang\": \"de\"}",
+    "question": "Which expression returns {\"lang\": \"de\", \"mail\": true}?",
+    "options": [
+      {
+        "text": "context merge([customer, defaults])",
+        "correct": false,
+        "why": "The defaults come last and win, so lang is \"en\"."
+      },
+      {
+        "text": "concatenate(defaults, customer)",
+        "correct": false,
+        "why": "concatenate is for lists, not for contexts."
+      },
+      {
+        "text": "context put(defaults, \"customer\", customer)",
+        "correct": false,
+        "why": "Adds a key \"customer\" with the whole context as its value. Nothing is merged."
+      },
+      {
+        "text": "context merge([defaults, customer])",
+        "correct": true,
+        "why": "Later contexts override earlier ones. Keys that occur only once are kept."
+      }
+    ],
+    "trap": "The first entry wins.",
+    "reality": "context merge: the last one wins. context put returns a new context and leaves the original unchanged.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/feel/builtin-functions/feel-built-in-functions-context/"
+  },
+  {
+    "id": "feel-for-cross",
+    "domain": "workers",
+    "topic": "FEEL control flow",
+    "scenario": "A multi-instance is to process every combination of region and product. Both variables are lists.",
+    "code": "for r in [\"N\",\"S\"], p in [1,2] return r + string(p)",
+    "question": "What does the expression return?",
+    "options": [
+      {
+        "text": "[\"N1\",\"N2\",\"S1\",\"S2\"]",
+        "correct": true,
+        "why": "Several iterators build the cross product. The last one runs fastest."
+      },
+      {
+        "text": "[\"N1\",\"S2\"]",
+        "correct": false,
+        "why": "That would pair the elements by position. FEEL does not zip lists."
+      },
+      {
+        "text": "[[\"N1\",\"N2\"],[\"S1\",\"S2\"]]",
+        "correct": false,
+        "why": "It takes two nested for expressions to get a nested list."
+      },
+      {
+        "text": "[\"N1\",\"S1\",\"N2\",\"S2\"]",
+        "correct": false,
+        "why": "Right elements, wrong order. The first iterator is the outer loop."
+      }
+    ],
+    "trap": "Several lists are walked through in parallel.",
+    "reality": "for a in x, b in y = nested loops, flat result. Use partial to read what has been computed so far.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/feel/language-guide/feel-control-flow/"
+  },
+  {
+    "id": "feel-named-args",
+    "domain": "workers",
+    "topic": "FEEL functions",
+    "scenario": "A FEEL expression defines its own function for a discount and calls it.",
+    "code": "{\n  net: function(price, rate) price * (1 - rate),\n  result: net(rate: 0.5, price: 80)\n}.result",
+    "question": "What is the result?",
+    "options": [
+      {
+        "text": "-39.5",
+        "correct": false,
+        "why": "That would be the result if the arguments were assigned by position."
+      },
+      {
+        "text": "40",
+        "correct": true,
+        "why": "Named arguments may come in any order. 80 * (1 - 0.5) = 40."
+      },
+      {
+        "text": "null",
+        "correct": false,
+        "why": "It would be, if the name of a parameter was unknown. Both names match."
+      },
+      {
+        "text": "An incident, since functions cannot be defined in expressions",
+        "correct": false,
+        "why": "Functions can be defined as entries of a context and used by the entries after them."
+      }
+    ],
+    "trap": "Arguments are always positional.",
+    "reality": "Functions are values in a context. Calls work by position or by name. An unknown function returns null.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/feel/language-guide/feel-functions/"
+  },
+  {
+    "id": "feel-sum-filter",
+    "domain": "workers",
+    "topic": "FEEL lists",
+    "scenario": "Orders with more than 100 EUR in unpaid items go to a manual check. The expression is to return the sum of the open items. An order without open items should lead to 0 or null, but in no case to a wrong sum.",
+    "code": "items = [\n  {\"price\": 80, \"paid\": true},\n  {\"price\": 70, \"paid\": false},\n  {\"price\": 50, \"paid\": false}\n]",
+    "question": "Which expression returns 120?",
+    "options": [
+      {
+        "text": "sum(items.price[paid = false])",
+        "correct": false,
+        "why": "After .price, the list contains numbers. They have no property paid, so the filter finds nothing."
+      },
+      {
+        "text": "sum(items[price].paid = false)",
+        "correct": false,
+        "why": "The filter is not a condition, and what is compared is a list with a boolean."
+      },
+      {
+        "text": "sum(items[paid = false].price)",
+        "correct": true,
+        "why": "Filter first, then project the list onto price, then add up."
+      },
+      {
+        "text": "items[paid = false].sum(price)",
+        "correct": false,
+        "why": "Functions are not called on values in FEEL."
+      }
+    ],
+    "trap": "The order of filter and projection does not matter.",
+    "reality": "list[condition].property: filter while the elements still have their properties, project afterwards.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/feel/language-guide/feel-list-expressions/"
+  },
+  {
+    "id": "worker-return-minimal",
+    "domain": "workers",
+    "topic": "Job worker data",
+    "scenario": "Two service tasks run in parallel. Each worker fetches all variables, changes one of them in its map, and completes the job with the whole map. Worker A sets address, worker B sets score. Now and then, the address is the old one after the join. No job has failed.",
+    "question": "What is the cause, and what is the fix?",
+    "options": [
+      {
+        "text": "The join merges the variables in random order. Put an output mapping on the gateway",
+        "correct": false,
+        "why": "A join does not merge any variables. They were written when the jobs completed."
+      },
+      {
+        "text": "The exporter delivers the address too late. Wait before reading",
+        "correct": false,
+        "why": "The engine works on its own state. Exporter delay concerns queries only."
+      },
+      {
+        "text": "Both jobs have the same key. Use different job types",
+        "correct": false,
+        "why": "Every job has its own key."
+      },
+      {
+        "text": "B writes back its old copy of address. Return only what you have changed",
+        "correct": true,
+        "why": "Completing merges everything you send. Whoever completes last wins, even with stale values."
+      }
+    ],
+    "trap": "Sending back unchanged variables is harmless.",
+    "reality": "Fetch what you need, return what you have changed. Everything else is a race in parallel branches and unnecessary payload.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/data-flow/"
+  },
+  {
+    "id": "spring-autocomplete-race",
+    "domain": "workers",
+    "topic": "Spring Boot Starter",
+    "scenario": "A Spring Boot worker completes its job itself, since it has to wait for an asynchronous HTTP client. The annotation is just @JobWorker(type = \"charge\"). In the log, NOT_FOUND errors appear at random, and sometimes a job is completed before the HTTP answer arrives.",
+    "question": "What is wrong?",
+    "options": [
+      {
+        "text": "autoComplete is still on. Set it to false for this worker",
+        "correct": true,
+        "why": "It is true by default. When the method returns, the starter completes the job too, and the two commands race each other."
+      },
+      {
+        "text": "The job timeout is too short. Set it to several minutes",
+        "correct": false,
+        "why": "That produces duplicates after the timeout. Here, jobs are completed too early."
+      },
+      {
+        "text": "The worker needs @Transactional so that it waits for the answer",
+        "correct": false,
+        "why": "A database transaction does not change when the job is completed."
+      },
+      {
+        "text": "Job streaming delivers the job twice. Turn it off",
+        "correct": false,
+        "why": "Streaming does not complete any jobs."
+      }
+    ],
+    "trap": "Completing by hand turns the automatic off.",
+    "reality": "autoComplete = true: returning completes the job, with the return value as variables. For asynchronous work: false, plus complete, fail or throw error yourself.",
+    "ref": "https://docs.camunda.io/docs/8.8/apis-tools/camunda-spring-boot-starter/configuration/"
+  },
+  {
+    "id": "spring-fetch-override",
+    "domain": "workers",
+    "topic": "Spring Boot Starter",
+    "scenario": "A worker reads @Variable orderId and @Variable amount. In production, amount is suddenly null, although Operate shows a value. The code is unchanged since the last release. A colleague had \"only optimised the configuration\".",
+    "code": "camunda:\n  client:\n    worker:\n      override:\n        charge:\n          fetch-variables:\n            - orderId",
+    "question": "Why is amount missing?",
+    "options": [
+      {
+        "text": "fetch-variables is added to the annotations, but amount is a decimal number",
+        "correct": false,
+        "why": "The type makes no difference here, and the list is not merged."
+      },
+      {
+        "text": "fetch-variables replaces everything the annotations have collected",
+        "correct": true,
+        "why": "The list from the properties overrides all other detection. amount is no longer requested."
+      },
+      {
+        "text": "@Variable works only with a single parameter per worker",
+        "correct": false,
+        "why": "Any number of parameters is allowed."
+      },
+      {
+        "text": "The override applies to input mappings and hides the variable",
+        "correct": false,
+        "why": "It only controls what the client requests."
+      }
+    ],
+    "trap": "Configuration and annotations are combined.",
+    "reality": "Within the code, all sources are combined into one list. A list in the properties replaces them all.",
+    "ref": "https://docs.camunda.io/docs/8.8/apis-tools/camunda-spring-boot-starter/configuration/"
+  },
+  {
+    "id": "spring-errors",
+    "domain": "workers",
+    "topic": "Spring Boot Starter",
+    "scenario": "A worker calls a credit agency. \"Customer unknown\" should take the path at the error boundary event UNKNOWN. A 503 should be retried, with growing pauses.",
+    "question": "What do you throw?",
+    "options": [
+      {
+        "text": "CamundaError.jobError(\"UNKNOWN\", ...) and CamundaError.bpmnError(\"503\", ...)",
+        "correct": false,
+        "why": "Swapped. Boundary events do not catch a failed job, and a BPMN error is not retried."
+      },
+      {
+        "text": "A RuntimeException in both cases, with the code in the message",
+        "correct": false,
+        "why": "Both fail the job. The message is not matched against error codes."
+      },
+      {
+        "text": "CamundaError.bpmnError(\"UNKNOWN\", ...) and CamundaError.jobError(...)",
+        "correct": true,
+        "why": "The first is a business path in the model. The second fails the job, and you can pass a backoff function."
+      },
+      {
+        "text": "CamundaError.bpmnError in both cases, with a timer loop for the 503",
+        "correct": false,
+        "why": "It works, but draws a technical retry into the business model."
+      }
+    ],
+    "trap": "An exception is an exception.",
+    "reality": "Business case = BPMN error. Technical case = fail the job, with retries and backoff.",
+    "ref": "https://docs.camunda.io/docs/8.8/apis-tools/camunda-spring-boot-starter/configuration/"
+  },
+  {
+    "id": "listener-choice",
+    "domain": "workers",
+    "topic": "Listeners",
+    "scenario": "In an approval task, the assignee has to be calculated from the workload when somebody assigns the task, and completing it without a comment has to be refused. The team discusses execution listeners and user task listeners.",
+    "question": "What fits?",
+    "options": [
+      {
+        "text": "Execution listeners for both, start for the assignee and end for the comment",
+        "correct": false,
+        "why": "They frame the element. An end listener cannot send the task back to the user."
+      },
+      {
+        "text": "An execution listener for the assignee, a boundary event for the comment",
+        "correct": false,
+        "why": "There is no boundary event for a missing comment, and start runs once, not on each assignment."
+      },
+      {
+        "text": "A user task listener for the assignee, an execution listener for the comment",
+        "correct": false,
+        "why": "The second half fails. Execution listeners know no deny."
+      },
+      {
+        "text": "User task listeners for both, on assigning and completing",
+        "correct": true,
+        "why": "They react to the lifecycle of the task, can correct the assignee, and can deny a transition."
+      }
+    ],
+    "trap": "Listeners are interchangeable.",
+    "reality": "Execution listener: start and end of most elements (gateways, for example, have no end listener). User task listener: lifecycle events of a user task, with corrections and deny.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/user-task-listeners/"
+  },
+  {
+    "id": "rpa-when",
+    "domain": "workers",
+    "topic": "RPA",
+    "scenario": "A company has three systems to integrate: a CRM with a REST API, a 1998 terminal application without any interface, and a Postgres database. Management has \"bought RPA\" and wants to use it for all three.",
+    "question": "What do you recommend?",
+    "options": [
+      {
+        "text": "RPA for the terminal application only",
+        "correct": true,
+        "why": "Robots operate user interfaces. That is justified where nothing else exists. Connectors or job workers do the rest."
+      },
+      {
+        "text": "RPA for all three, since one technology is easier to run",
+        "correct": false,
+        "why": "Each change to a screen breaks a script. With an API, that risk is unnecessary."
+      },
+      {
+        "text": "RPA for none, since Camunda 8 supports no robots",
+        "correct": false,
+        "why": "It does, with its own RPA worker and scripts."
+      },
+      {
+        "text": "RPA for the database and the terminal, a connector for the CRM",
+        "correct": false,
+        "why": "The database has an interface: SQL. No robot is needed there."
+      }
+    ],
+    "trap": "RPA is the modern integration.",
+    "reality": "API first. RPA is the bridge for legacy systems without an interface.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/rpa/overview/"
+  },
+  {
+    "id": "rpa-script-missing",
+    "domain": "workers",
+    "topic": "RPA",
+    "scenario": "A developer writes an RPA script in Desktop Modeler, tests it locally against an RPA worker, and references its ID in the RPA connector task of the process. Then the process is deployed. When the process runs, the task cannot find the script.",
+    "question": "What has been forgotten?",
+    "options": [
+      {
+        "text": "Putting the script into the task headers",
+        "correct": false,
+        "why": "The task references the script by ID. The content is not part of the model."
+      },
+      {
+        "text": "Deploying the script to the cluster",
+        "correct": true,
+        "why": "Script and process are separate resources. A local test run does not deploy anything."
+      },
+      {
+        "text": "Uploading the script to Web Modeler",
+        "correct": false,
+        "why": "The editor for RPA scripts is in Desktop Modeler, and uploading is no deployment."
+      },
+      {
+        "text": "Restarting the RPA worker so that it reads the folder",
+        "correct": false,
+        "why": "The worker gets scripts from the cluster, not from a folder."
+      }
+    ],
+    "trap": "The process brings the script with it.",
+    "reality": "An RPA script is a resource of its own: deploy it, then reference its ID in the task.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/rpa/getting-started/"
+  },
+  {
+    "id": "rpa-worker-tags",
+    "domain": "workers",
+    "topic": "RPA",
+    "scenario": "Five machines run an RPA worker. SAP GUI is installed on two of them only. Since the introduction of an SAP script, three out of five runs fail because the program cannot be found.",
+    "question": "What is the intended solution?",
+    "options": [
+      {
+        "text": "Raise the retries until one of the two machines gets the job",
+        "correct": false,
+        "why": "That is a lottery that blocks machines and still ends in incidents."
+      },
+      {
+        "text": "Create a second cluster for SAP scripts",
+        "correct": false,
+        "why": "Works, but is much too big for the problem."
+      },
+      {
+        "text": "Give the two workers a tag and set it as a label on the task",
+        "correct": true,
+        "why": "The tag routes jobs to workers that are fit for them. The other machines never get these scripts."
+      },
+      {
+        "text": "Check in the script whether SAP exists and complete it otherwise",
+        "correct": false,
+        "why": "Then the process goes on although nothing has been done."
+      }
+    ],
+    "trap": "All RPA workers are the same.",
+    "reality": "Workers subscribe with tags (camunda.rpa.zeebe.worker-tags). The RPA task carries the matching label. Without one, both use the label default.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/rpa/production/"
+  },
+  {
+    "id": "sdk-type-mismatch",
+    "domain": "workers",
+    "topic": "Connector SDK",
+    "scenario": "You have written an outbound connector and an element template. The runtime starts without errors and lists the connector. Process instances stop at the task, without an incident and without a log entry in the connector.",
+    "code": "// Connector\n@OutboundConnector(name = \"PING\", inputVariables = {\"url\"}, type = \"io.acme:ping:1\")\n\n// Template\n{ \"type\": \"Hidden\", \"value\": \"io.acme:ping\",\n  \"binding\": { \"type\": \"zeebe:taskDefinition\", \"property\": \"type\" } }",
+    "question": "What is the cause?",
+    "options": [
+      {
+        "text": "The name differs from the job type",
+        "correct": false,
+        "why": "The name is for display and configuration. It does not have to match."
+      },
+      {
+        "text": "Hidden properties are not written into the BPMN",
+        "correct": false,
+        "why": "They are written, only not shown."
+      },
+      {
+        "text": "inputVariables lacks the result variable",
+        "correct": false,
+        "why": "This list names the variables to fetch. The result does not belong there."
+      },
+      {
+        "text": "The job types differ, so nobody picks up the job",
+        "correct": true,
+        "why": "An outbound connector is a job worker. \"io.acme:ping\" and \"io.acme:ping:1\" are two types."
+      }
+    ],
+    "trap": "The runtime matches a template by its name.",
+    "reality": "Template type = annotation type, character by character. A job without a worker waits without an incident.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/connectors/custom-built-connectors/connector-sdk/"
+  },
+  {
+    "id": "sdk-bind-variables",
+    "domain": "workers",
+    "topic": "Connector SDK",
+    "scenario": "An outbound connector reads its input with context.getVariables() as a raw JSON string and parses it with its own ObjectMapper. The request class has validation annotations for the mandatory fields, but nobody evaluates them. If a field is missing, the connector still calls the target system and gets an error there.",
+    "question": "What should the author do?",
+    "options": [
+      {
+        "text": "Use context.bindVariables(MyRequest.class)",
+        "correct": true,
+        "why": "It replaces secrets, deserializes into the request class and validates the input in one step. The call fails before it reaches the target system."
+      },
+      {
+        "text": "Replace {{secrets.API_KEY}} in the JSON string before parsing it",
+        "correct": false,
+        "why": "The context replaces secrets on every variable access, also in getVariables. That does not validate anything."
+      },
+      {
+        "text": "Annotate the mandatory fields with @Secret in the request class",
+        "correct": false,
+        "why": "Secrets are replaced without an annotation, and it would not check for missing fields."
+      },
+      {
+        "text": "Validate the variables through the REST API of the cluster",
+        "correct": false,
+        "why": "The cluster does not know the request class. Input validation is a job of the SDK in the connector."
+      }
+    ],
+    "trap": "Only bindVariables replaces secrets.",
+    "reality": "Secrets are replaced on every variable access through the context. bindVariables also maps the input to your class and validates it, if the validation module is present.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/connectors/custom-built-connectors/connector-sdk/"
+  },
+  {
+    "id": "sdk-inbound-activate",
+    "domain": "workers",
+    "topic": "Connector SDK",
+    "scenario": "You are building an inbound connector that listens to a proprietary message bus. In the method activate, a while loop reads messages and calls correlate. In the test, the first message arrives, but other inbound connectors in the same runtime are no longer activated. After a new deployment, the old connection stays open.",
+    "question": "What are the two mistakes?",
+    "options": [
+      {
+        "text": "activate lacks a return value, and deactivate has to call correlate",
+        "correct": false,
+        "why": "Neither method returns anything, and deactivate is for cleaning up."
+      },
+      {
+        "text": "activate blocks, and deactivate does not release the subscription",
+        "correct": true,
+        "why": "activate has to start listening asynchronously. deactivate has to free all resources."
+      },
+      {
+        "text": "correlate must not be called from the connector, and the loop belongs in the process",
+        "correct": false,
+        "why": "Calling correlate is exactly the task of an inbound connector."
+      },
+      {
+        "text": "The class lacks @OutboundConnector, and the bus needs a job worker",
+        "correct": false,
+        "why": "It is an inbound connector. It does not work on jobs."
+      }
+    ],
+    "trap": "activate is the main method of the connector.",
+    "reality": "activate = start the subscription and return. Event = correlate, then look at the result. deactivate = close everything.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/connectors/custom-built-connectors/connector-sdk/"
+  },
+  {
+    "id": "sdk-host-saas",
+    "domain": "workers",
+    "topic": "Connector SDK",
+    "scenario": "Your company uses Camunda SaaS and has developed its own connector for an internal system behind the firewall. A colleague is looking for a place in Console to upload the JAR file.",
+    "question": "How does the connector get into operation?",
+    "options": [
+      {
+        "text": "Upload the JAR as a resource together with the process",
+        "correct": false,
+        "why": "Deployments take BPMN, DMN, forms and similar resources, no code to execute."
+      },
+      {
+        "text": "Publish it on the Marketplace and install it from there",
+        "correct": false,
+        "why": "You get templates and code there. A custom connector still needs a runtime that runs it."
+      },
+      {
+        "text": "Run it in a connector runtime in your own network",
+        "correct": true,
+        "why": "It needs client credentials and an outgoing connection only. Your firewall stays closed from outside."
+      },
+      {
+        "text": "Attach the JAR to the element template in Web Modeler",
+        "correct": false,
+        "why": "A template is JSON. It describes fields, it contains no code."
+      }
+    ],
+    "trap": "SaaS runs your code.",
+    "reality": "Custom connectors on SaaS run in a runtime that you host. The template goes to Web Modeler, the JAR to your runtime.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/connectors/custom-built-connectors/host-custom-connectors/"
+  },
+  {
+    "id": "rest-vs-grpc",
+    "domain": "workers",
+    "topic": "API choice",
+    "scenario": "A team plans two components: an admin page that searches process instances and manages users, and a worker that has to react to new jobs within milliseconds and uses job streaming. An architect demands \"one protocol for everything\".",
+    "question": "What do you answer?",
+    "options": [
+      {
+        "text": "REST for both, since gRPC has been removed in 8.8",
+        "correct": false,
+        "why": "REST is the default, but gRPC is still there for job streaming."
+      },
+      {
+        "text": "gRPC for both, since it is the faster protocol",
+        "correct": false,
+        "why": "It has no endpoints for searching instances or managing users."
+      },
+      {
+        "text": "gRPC for the admin page, REST for the streaming worker",
+        "correct": false,
+        "why": "The wrong way round on both counts."
+      },
+      {
+        "text": "REST for the admin page, gRPC for the streaming worker",
+        "correct": true,
+        "why": "Only REST offers search and user management. Only gRPC streams jobs."
+      }
+    ],
+    "trap": "The new API replaces the old one completely.",
+    "reality": "The Java client and the Spring Boot Starter use both side by side. REST by default, gRPC for streaming.",
+    "ref": "https://docs.camunda.io/docs/8.8/apis-tools/choose-between-rest-and-grpc/"
+  },
+  {
+    "id": "administration-api",
+    "domain": "workers",
+    "topic": "API choice",
+    "scenario": "A platform team on SaaS wants to automate the setup of a new environment: create a cluster, create an API client for it, and add a connector secret. A developer uses credentials created on the API tab of an existing cluster and gets an authorization error when creating the cluster.",
+    "question": "What is needed?",
+    "options": [
+      {
+        "text": "Administration API credentials, created at organization level",
+        "correct": true,
+        "why": "Clusters, members, clients and secrets are managed there. Cluster credentials apply to one cluster."
+      },
+      {
+        "text": "Orchestration Cluster API credentials with all scopes",
+        "correct": false,
+        "why": "They allow work inside the cluster, such as deploying and starting instances."
+      },
+      {
+        "text": "Web Modeler API credentials with create permission",
+        "correct": false,
+        "why": "They are for projects, folders and files."
+      },
+      {
+        "text": "The password of an organization owner with basic authentication",
+        "correct": false,
+        "why": "The API uses tokens of a client, no user passwords."
+      }
+    ],
+    "trap": "One set of credentials per organization is enough.",
+    "reality": "Cluster credentials: one cluster. Administration API: the organization. Web Modeler API: projects and files.",
+    "ref": "https://docs.camunda.io/docs/8.8/apis-tools/administration-api/administration-api-reference/"
+  },
+  {
+    "id": "web-modeler-api-access",
+    "domain": "workers",
+    "topic": "Web Modeler API",
+    "scenario": "For a CI pipeline, a team creates a Web Modeler API client with read and delete permissions. The pipeline is to clean up the team project only. The security officer asks how access to the other projects of the organization is prevented.",
+    "question": "What is the honest answer?",
+    "options": [
+      {
+        "text": "The client inherits the projects of the person who created it",
+        "correct": false,
+        "why": "It does not act on behalf of a user."
+      },
+      {
+        "text": "Not at all. The client reaches all of the projects",
+        "correct": true,
+        "why": "There is no access control per project, only per kind of operation. A faulty script can delete the files of other teams."
+      },
+      {
+        "text": "The client has to be invited to the project as an editor",
+        "correct": false,
+        "why": "Collaborators are people. Clients are not invited."
+      },
+      {
+        "text": "Deletions in other projects have to be confirmed by their admins",
+        "correct": false,
+        "why": "The API deletes at once, and it cannot be undone."
+      }
+    ],
+    "trap": "API clients have project roles.",
+    "reality": "Web Modeler API = organization-wide, with create, read, update and delete as the only limits. Grant as little as possible.",
+    "ref": "https://docs.camunda.io/docs/8.8/apis-tools/web-modeler-api/authentication/"
+  },
+  {
+    "id": "optimize-ingestion",
+    "domain": "workers",
+    "topic": "Optimize API",
+    "scenario": "Reports in Optimize should be grouped by the industry of the customer. The industry exists in the data warehouse only and is of no use to the process. Nobody wants to change the process or give workers additional work.",
+    "question": "What is the intended way?",
+    "options": [
+      {
+        "text": "Set the variable on the instance through the Orchestration Cluster API",
+        "correct": false,
+        "why": "This works for running instances only and loads the engine with data for reports."
+      },
+      {
+        "text": "Add a service task that fetches the industry",
+        "correct": false,
+        "why": "That is the change to the process nobody wants."
+      },
+      {
+        "text": "Send the variable to Optimize through external variable ingestion",
+        "correct": true,
+        "why": "It is attached to the process instance in Optimize only. The engine never sees it."
+      },
+      {
+        "text": "Write the variable into the Elasticsearch index of Operate",
+        "correct": false,
+        "why": "Writing to internal indices is not supported."
+      }
+    ],
+    "trap": "Optimize knows only what the engine exports.",
+    "reality": "External variables belong to an instance via its key. Do not reuse names of engine variables.",
+    "ref": "https://docs.camunda.io/docs/8.8/apis-tools/optimize-api/external-variable-ingestion/"
+  },
+  {
+    "id": "token-cache",
+    "domain": "workers",
+    "topic": "Authentication",
+    "scenario": "A script with its own HTTP client starts 500 process instances on SaaS. Before every call, it requests a new access token. After a few calls, the token endpoint answers with HTTP 429. The developer adds an immediate retry, and it gets worse.",
+    "question": "What is the right solution?",
+    "options": [
+      {
+        "text": "Create 10 API clients and distribute the requests",
+        "correct": false,
+        "why": "The limit applies per IP address. This solves nothing and creates ten secrets to look after."
+      },
+      {
+        "text": "Switch to basic authentication for the script",
+        "correct": false,
+        "why": "SaaS works with OAuth tokens."
+      },
+      {
+        "text": "Ask for a token with a longer lifetime",
+        "correct": false,
+        "why": "The lifetime is not the problem. The script uses each token once."
+      },
+      {
+        "text": "Request one token, cache it and reuse it until it expires",
+        "correct": true,
+        "why": "A token is valid for 24 hours. The token endpoint is limited to about one request per second, and failed ones count."
+      }
+    ],
+    "trap": "One token per request is the safe way.",
+    "reality": "Official clients cache tokens. With your own HTTP client, that is your job.",
+    "ref": "https://docs.camunda.io/docs/8.8/apis-tools/administration-api/authentication/"
+  },
+  {
+    "id": "token-simulation-vs-play",
+    "domain": "lifecycle",
+    "topic": "Token simulation and Play",
+    "scenario": "A trainer wants to show in a workshop how tokens move through parallel and inclusive gateways. There is no cluster, and the conditions have not been written yet. Later, a developer wants to find out whether the FEEL condition =amount > 1000 and the DMN table work together.",
+    "question": "Which tool fits which purpose?",
+    "options": [
+      {
+        "text": "Token simulation for the workshop, Play for the condition",
+        "correct": true,
+        "why": "The simulation shows the flow without a cluster. Play deploys and runs on a real engine, including FEEL and DMN."
+      },
+      {
+        "text": "Play for the workshop, token simulation for the condition",
+        "correct": false,
+        "why": "Play needs a cluster and an executable model. The simulation does not evaluate FEEL."
+      },
+      {
+        "text": "Token simulation for both",
+        "correct": false,
+        "why": "You choose the path at the gateway by hand. That proves nothing about the condition."
+      },
+      {
+        "text": "Play for both",
+        "correct": false,
+        "why": "Without a cluster and conditions, there is nothing to play."
+      }
+    ],
+    "trap": "Both simulate the process.",
+    "reality": "Token simulation: teaching aid, no engine. Play: real execution on a development cluster.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/web-modeler/token-simulation/"
+  },
+  {
+    "id": "play-vs-operate",
+    "domain": "lifecycle",
+    "topic": "Play",
+    "scenario": "An XOR gateway sent orders of exactly 1000 EUR the wrong way. You have changed the condition from > to >=. Before production, you want to check quickly that 1000 now takes the right path. The real ERP worker does not run in development, and you do not want to write any code.",
+    "question": "What do you use?",
+    "options": [
+      {
+        "text": "Operate: change the condition of a running production instance",
+        "correct": false,
+        "why": "Operate does not change models. You would also be testing in production."
+      },
+      {
+        "text": "Play: start with amount = 1000, complete the job by hand, watch the path",
+        "correct": true,
+        "why": "Play runs on a real engine, and you can complete jobs yourself, with or without variables."
+      },
+      {
+        "text": "Optimize: compare the paths before and after the change",
+        "correct": false,
+        "why": "It analyses instances that have already run."
+      },
+      {
+        "text": "Tasklist: start the process and look at the open tasks",
+        "correct": false,
+        "why": "Tasklist shows user tasks. The service task would still wait for its worker."
+      }
+    ],
+    "trap": "Testing a fix needs all workers.",
+    "reality": "Play = try it out during development. Operate = monitor and repair. Optimize = analyse and improve.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/web-modeler/collaboration/play-your-process/"
+  },
+  {
+    "id": "play-limits",
+    "domain": "lifecycle",
+    "topic": "Play",
+    "scenario": "A process runs on a test cluster without problems. In Play, it causes trouble: one service task has the job type =\"notify-\" + channel, and another task has an execution listener. The team suspects a faulty model.",
+    "question": "What do you say?",
+    "options": [
+      {
+        "text": "Dynamic job types are not supported by the engine. Use one task per channel",
+        "correct": false,
+        "why": "The engine evaluates them on activation. It runs on the test cluster."
+      },
+      {
+        "text": "Execution listeners need a user task. Move it there",
+        "correct": false,
+        "why": "They can be used on all sorts of elements."
+      },
+      {
+        "text": "Both are known limits of Play. The model is fine",
+        "correct": true,
+        "why": "Play does not support FEEL-defined job types or execution listeners. Check this process with Camunda Process Test or on the cluster."
+      },
+      {
+        "text": "Play uses a separate engine with its own FEEL version",
+        "correct": false,
+        "why": "Play runs on a regular cluster. The limits are in the interface."
+      }
+    ],
+    "trap": "What fails in Play fails in production.",
+    "reality": "Play is a quick check with limits. Automated tests belong in Camunda Process Test.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/web-modeler/collaboration/play-your-process/"
+  },
+  {
+    "id": "process-app-all-or-nothing",
+    "domain": "lifecycle",
+    "topic": "Process application",
+    "scenario": "A process application contains a main process, two called processes, a DMN table and a form. You change the form only. A colleague wants to deploy \"just the form\" because one of the called processes is half finished and does not validate.",
+    "question": "What happens?",
+    "options": [
+      {
+        "text": "The form is deployed, the rest stays, since only changed files are sent",
+        "correct": false,
+        "why": "Individual files of a process application cannot be deployed."
+      },
+      {
+        "text": "Everything is deployed, and the faulty process is marked as a draft",
+        "correct": false,
+        "why": "There are no drafts on the cluster. A deployment succeeds completely or not at all."
+      },
+      {
+        "text": "The form and the main process are deployed, since the form belongs to it",
+        "correct": false,
+        "why": "There is no partial selection by dependency."
+      },
+      {
+        "text": "It does not work. The unfinished process blocks the deployment",
+        "correct": true,
+        "why": "The application is deployed as a whole, all or nothing. That keeps the versions of the parts consistent."
+      }
+    ],
+    "trap": "A process application is a folder.",
+    "reality": "A process application = a deployment unit with one main process. Finish it, or take the unfinished file out.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/web-modeler/process-applications/"
+  },
+  {
+    "id": "process-app-secrets",
+    "domain": "lifecycle",
+    "topic": "Process application",
+    "scenario": "Before deploying a process application, Web Modeler reports a missing connector secret in the main process. You create it, the warning disappears, and the deployment succeeds. At runtime, an incident about a missing secret occurs in one of the called processes.",
+    "question": "Why was there no warning about it?",
+    "options": [
+      {
+        "text": "Only the main process is checked for missing secrets",
+        "correct": true,
+        "why": "You have to check called processes yourself. Plan this into your release checklist."
+      },
+      {
+        "text": "The check runs only once per application and deployment",
+        "correct": false,
+        "why": "Repeating it would not help, as the other processes are never looked at."
+      },
+      {
+        "text": "Called processes run on a different cluster",
+        "correct": false,
+        "why": "The whole application goes to one cluster."
+      },
+      {
+        "text": "Secrets of called processes must be passed by the main process",
+        "correct": false,
+        "why": "Secrets are available to all processes on the cluster."
+      }
+    ],
+    "trap": "No warning means everything is there.",
+    "reality": "The check is a help, no guarantee. Compare all {{secrets.*}} in the application with the cluster.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/web-modeler/process-applications/"
+  },
+  {
+    "id": "process-app-production-stage",
+    "domain": "lifecycle",
+    "topic": "Deployment stages",
+    "scenario": "In a SaaS organization, all four stages of the deployment pipeline have a cluster, and the deployment policy was never changed. An editor of the project deploys to Development and Testing without problems. For the urgent fix, they also want to deploy to Production.",
+    "question": "What applies?",
+    "options": [
+      {
+        "text": "Production is available once a review has been approved",
+        "correct": false,
+        "why": "Not by default. An administrator can change the deployment policy so that non-admins may deploy after an approved review."
+      },
+      {
+        "text": "Production is reserved for administrators and organization owners",
+        "correct": true,
+        "why": "This is the default deployment policy. The editor can prepare a version and ask for a review."
+      },
+      {
+        "text": "Production is available after a deployment to Staging",
+        "correct": false,
+        "why": "The stages are not enforced in order. You pick the stage yourself."
+      },
+      {
+        "text": "Production is available to all editors of the project",
+        "correct": false,
+        "why": "That applies to the development stages."
+      }
+    ],
+    "trap": "The stages are only labels.",
+    "reality": "Development, Testing, Staging, Production. An administrator assigns the clusters, and by default only admins and owners deploy to production. Administrators can change this policy.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/web-modeler/process-applications/process-application-pipeline/"
+  },
+  {
+    "id": "modeler-upload-version",
+    "domain": "lifecycle",
+    "topic": "Versions",
+    "scenario": "A developer edits a BPMN file locally and replaces the one in Web Modeler with \"Replace via upload\". In earlier releases, a version was created in the process. In 8.8, a colleague wants to go back to the state before the upload and finds no version for it.",
+    "question": "What has changed?",
+    "options": [
+      {
+        "text": "Versions are now created only for process applications",
+        "correct": false,
+        "why": "Single files can still have versions."
+      },
+      {
+        "text": "Versions are now kept only until the next deployment",
+        "correct": false,
+        "why": "Deploying deletes no versions."
+      },
+      {
+        "text": "Uploading no longer creates a version automatically",
+        "correct": true,
+        "why": "Since 8.8, the old content is replaced and cannot be restored. Create a version yourself before replacing a file."
+      },
+      {
+        "text": "Uploading creates a version, but only visible to project admins",
+        "correct": false,
+        "why": "The version history is not hidden from editors."
+      }
+    ],
+    "trap": "Web Modeler versions every change.",
+    "reality": "Autosave keeps the current state, versions are milestones. Restoring creates a new version and overwrites nothing.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/web-modeler/versions/"
+  },
+  {
+    "id": "modeler-commenter-viewer",
+    "domain": "lifecycle",
+    "topic": "Roles",
+    "scenario": "An external auditor should read the diagrams of a project and leave remarks on individual elements. They must not be able to change anything.",
+    "question": "Which project role do you assign?",
+    "options": [
+      {
+        "text": "Viewer",
+        "correct": false,
+        "why": "Can see the diagrams in Design mode, but cannot comment."
+      },
+      {
+        "text": "Editor",
+        "correct": false,
+        "why": "Could comment, but also change, deploy and delete."
+      },
+      {
+        "text": "Project admin",
+        "correct": false,
+        "why": "Could even manage the members of the project."
+      },
+      {
+        "text": "Commenter",
+        "correct": true,
+        "why": "Can view and comment, with read-only access to the modes."
+      }
+    ],
+    "trap": "Viewers can comment.",
+    "reality": "Viewer < Commenter < Editor < Project admin. Access is set per project, and folders inherit it.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/web-modeler/collaboration/"
+  },
+  {
+    "id": "modeler-orphaned-project",
+    "domain": "lifecycle",
+    "topic": "Roles",
+    "scenario": "The only admin of a Web Modeler project has left the company. The project is not shared with anybody else. Forty diagrams are no longer accessible, and the team wants to rebuild them from the deployed BPMN files.",
+    "question": "What do you suggest first?",
+    "options": [
+      {
+        "text": "An organization owner or admin uses super-user mode",
+        "correct": true,
+        "why": "This mode exists for orphaned projects. It shows all projects of the organization."
+      },
+      {
+        "text": "The support team restores the project from a backup",
+        "correct": false,
+        "why": "Nothing has been lost. Only access is missing."
+      },
+      {
+        "text": "An editor of another project moves the files over",
+        "correct": false,
+        "why": "They cannot see the project either."
+      },
+      {
+        "text": "The project is exported through Operate, including comments",
+        "correct": false,
+        "why": "Operate has the deployed models, but no drafts, versions or comments."
+      }
+    ],
+    "trap": "Without its admin, a project is lost.",
+    "reality": "Super-user mode: organization owners and admins, for orphaned projects. Better: at least two admins per project.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/web-modeler/collaboration/"
+  },
+  {
+    "id": "modeler-git-sync",
+    "domain": "lifecycle",
+    "topic": "Git sync",
+    "scenario": "A team wants to synchronise its process application with GitHub. A project editor opens the application but finds no way to set up the connection. After somebody else has set it up, the editor can synchronise.",
+    "question": "Which rule is behind this?",
+    "options": [
+      {
+        "text": "Only the person who created the application may configure the connection",
+        "correct": false,
+        "why": "Creating it gives no special right here."
+      },
+      {
+        "text": "Organization owners and admins have to set up the connection",
+        "correct": true,
+        "why": "The setup contains credentials for the repository. Afterwards, project admins and editors can synchronise."
+      },
+      {
+        "text": "The connection is configured in Console, not in Web Modeler",
+        "correct": false,
+        "why": "It is configured on the process application."
+      },
+      {
+        "text": "Editors can synchronise only until the first merge conflict",
+        "correct": false,
+        "why": "There is no such rule."
+      }
+    ],
+    "trap": "Whoever can edit can connect.",
+    "reality": "Git sync works per process application, for GitHub, GitLab, Azure DevOps and Bitbucket.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/web-modeler/git-sync/"
+  },
+  {
+    "id": "c8run-docker-flag",
+    "domain": "lifecycle",
+    "topic": "Camunda 8 Run",
+    "scenario": "A developer starts Camunda 8 Run with ./start.sh and finds Operate at localhost:8080. Since Java causes trouble on a second machine, they use ./start.sh --docker --port 9090 there. Neither localhost:8080 nor localhost:9090 answers.",
+    "question": "Why?",
+    "options": [
+      {
+        "text": "With --docker, only Zeebe is started, without Operate",
+        "correct": false,
+        "why": "Operate is part of the Orchestration Cluster and starts with it."
+      },
+      {
+        "text": "With --docker, the port has to be opened in Console first",
+        "correct": false,
+        "why": "Console does not manage local installations."
+      },
+      {
+        "text": "With --docker, the port is ignored and 8088 is used",
+        "correct": true,
+        "why": "Other options have no effect with --docker. It starts Docker Compose in place of the Java application, with its own ports."
+      },
+      {
+        "text": "With --docker, the order is reversed: --port has to come first",
+        "correct": false,
+        "why": "The order does not matter. The option has no effect in this mode."
+      }
+    ],
+    "trap": "The options can be combined freely.",
+    "reality": "Camunda 8 Run as a Java application: 8080. Docker Compose: 8088 for REST and the web apps, 26500 for gRPC.",
+    "ref": "https://docs.camunda.io/docs/8.8/self-managed/quickstart/developer-quickstart/c8run/"
+  },
+  {
+    "id": "compose-which-file",
+    "domain": "lifecycle",
+    "topic": "Docker Compose",
+    "scenario": "For local development, you need Zeebe, Operate, Tasklist, Connectors and Optimize. You start the standard docker-compose.yaml. Everything is there except Optimize.",
+    "question": "What do you do?",
+    "options": [
+      {
+        "text": "Use docker-compose-web-modeler.yaml in addition",
+        "correct": false,
+        "why": "That file is for Web Modeler on its own."
+      },
+      {
+        "text": "Activate Optimize in the settings of Operate",
+        "correct": false,
+        "why": "These are separate applications."
+      },
+      {
+        "text": "Use Camunda 8 Run, which includes Optimize",
+        "correct": false,
+        "why": "It contains the Orchestration Cluster, Connectors and Elasticsearch."
+      },
+      {
+        "text": "Use docker-compose-full.yaml for the start",
+        "correct": true,
+        "why": "The standard file is the lightweight setup. The full one adds Optimize, Management Identity, Keycloak, Console and Web Modeler."
+      }
+    ],
+    "trap": "The standard file starts everything.",
+    "reality": "Lightweight: Orchestration Cluster, Connectors, Elasticsearch. Full: plus Optimize, Console, Management Identity, Keycloak, PostgreSQL and Web Modeler.",
+    "ref": "https://docs.camunda.io/docs/8.8/self-managed/quickstart/developer-quickstart/docker-compose/"
+  },
+  {
+    "id": "local-setup-production",
+    "domain": "lifecycle",
+    "topic": "Development environment",
+    "scenario": "A small company has been developing with the full Docker Compose file. The process is to go live on Monday. \"It runs stably, so let us put the same file on a server.\"",
+    "question": "What is the advice?",
+    "options": [
+      {
+        "text": "Use SaaS or Kubernetes with the Helm charts",
+        "correct": true,
+        "why": "Camunda supports Compose and Camunda 8 Run for development and testing, not for production."
+      },
+      {
+        "text": "Use the same file, but with strong passwords and HTTPS",
+        "correct": false,
+        "why": "This solves some of the problems. The setup remains unsupported for production."
+      },
+      {
+        "text": "Use Camunda 8 Run, since it is leaner",
+        "correct": false,
+        "why": "It has the same purpose: local development."
+      },
+      {
+        "text": "Use the same file on three servers for high availability",
+        "correct": false,
+        "why": "Three separate installations do not make one cluster."
+      }
+    ],
+    "trap": "What runs stably is ready for production.",
+    "reality": "Camunda 8 Run and Docker Compose: develop and test. Production: SaaS or Self-Managed with Helm on Kubernetes.",
+    "ref": "https://docs.camunda.io/docs/8.8/self-managed/quickstart/developer-quickstart/docker-compose/"
+  },
+  {
+    "id": "operate-batch-retry",
+    "domain": "lifecycle",
+    "topic": "Operate",
+    "scenario": "An external service was down overnight. 340 instances of one process now have the same incident, distributed over three versions. The service is back, and the data is right. A new colleague begins to open the instances one by one.",
+    "question": "What is the efficient way?",
+    "options": [
+      {
+        "text": "Deploy the process again so that the incidents are cleared",
+        "correct": false,
+        "why": "A deployment does not touch running instances."
+      },
+      {
+        "text": "Filter for the affected instances in Operate, select them all and retry",
+        "correct": true,
+        "why": "Operate runs it as a batch operation. The error message on the dashboard leads you to the list."
+      },
+      {
+        "text": "Cancel all instances and start them again",
+        "correct": false,
+        "why": "Work that is already done would be repeated or lost."
+      },
+      {
+        "text": "Wait, since incidents are retried automatically",
+        "correct": false,
+        "why": "An incident waits for a person. The automatic retries have been used up."
+      }
+    ],
+    "trap": "Incidents are solved one by one.",
+    "reality": "Dashboard: incidents grouped by error message. Process list: filter, select, batch retry or cancel.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/operate/userguide/selections-operations/"
+  },
+  {
+    "id": "operate-delete-definition",
+    "domain": "lifecycle",
+    "topic": "Resource deletion",
+    "scenario": "An old process version is to be deleted in Operate. 12 instances are still running, and there are 4,000 completed ones. The team wants to keep the completed ones for evaluation.",
+    "question": "What do you have to tell the team?",
+    "options": [
+      {
+        "text": "Running instances are migrated automatically, the history stays",
+        "correct": false,
+        "why": "Migration is always a separate, deliberate step."
+      },
+      {
+        "text": "Running instances are cancelled, the history stays",
+        "correct": false,
+        "why": "Operate does not allow deletion as long as instances are running."
+      },
+      {
+        "text": "Running instances block it, and the history would go too",
+        "correct": true,
+        "why": "Operate also removes the finished instances and their data. This cannot be undone."
+      },
+      {
+        "text": "Running instances continue, only the entry in the list disappears",
+        "correct": false,
+        "why": "Deleting is more than hiding."
+      }
+    ],
+    "trap": "Deleting a version only tidies up the list.",
+    "reality": "First finish or migrate the instances, then save the history if you need it, then delete.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/operate/userguide/delete-resources/"
+  },
+  {
+    "id": "operate-delete-instance",
+    "domain": "lifecycle",
+    "topic": "Operate",
+    "scenario": "For data protection reasons, individual process instances have to be deleted. In Operate, a developer sees the delete button on a completed instance and on a cancelled one, but not on one with an incident. They suspect missing permissions.",
+    "question": "What is the reason?",
+    "options": [
+      {
+        "text": "Only completed instances may be deleted. The cancelled one is a display error",
+        "correct": false,
+        "why": "Cancelled counts as finished too."
+      },
+      {
+        "text": "Incidents have to be exported before the deletion",
+        "correct": false,
+        "why": "There is no such step."
+      },
+      {
+        "text": "Instances with incidents are deleted together with the process version",
+        "correct": false,
+        "why": "As long as they are active, they prevent exactly that."
+      },
+      {
+        "text": "An instance with an incident is still active. Cancel it first",
+        "correct": true,
+        "why": "Only finished instances can be deleted, whether completed or cancelled."
+      }
+    ],
+    "trap": "An incident means the instance has ended.",
+    "reality": "Incident = active, but stuck. Finished = completed or cancelled. Deletion is permanent.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/operate/userguide/delete-finished-instances/"
+  },
+  {
+    "id": "operate-or-optimize",
+    "domain": "lifecycle",
+    "topic": "Choosing a tool",
+    "scenario": "Three questions come up in a meeting. 1) Why has order 4711 been stuck since this morning? 2) Which step has taken the longest on average over the last six months? 3) Which approvals are waiting for me?",
+    "question": "Which tools answer them, in this order?",
+    "options": [
+      {
+        "text": "Operate, Optimize, Tasklist",
+        "correct": true,
+        "why": "Operate: single instances and incidents. Optimize: analysis over many instances. Tasklist: work for people."
+      },
+      {
+        "text": "Optimize, Operate, Tasklist",
+        "correct": false,
+        "why": "Optimize does not repair individual instances, and Operate offers no long-term analysis."
+      },
+      {
+        "text": "Operate, Operate, Console",
+        "correct": false,
+        "why": "Console manages clusters. It does not know any user tasks."
+      },
+      {
+        "text": "Tasklist, Optimize, Operate",
+        "correct": false,
+        "why": "Tasklist does not show why a service task is stuck."
+      }
+    ],
+    "trap": "Operate answers everything about instances.",
+    "reality": "One instance = Operate. Many instances = Optimize. My tasks = Tasklist. The cluster = Console.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/optimize/what-is-optimize/"
+  },
+  {
+    "id": "api-client-secret",
+    "domain": "lifecycle",
+    "topic": "API clients",
+    "scenario": "A colleague created an API client for the cluster last week and noted down the client ID. You need the client secret for a new worker and look for it in Console.",
+    "question": "How do you get it?",
+    "options": [
+      {
+        "text": "Through the download button on the API tab, as an organization owner",
+        "correct": false,
+        "why": "Higher roles cannot see it either."
+      },
+      {
+        "text": "Not at all. Create a new client and store its secret right away",
+        "correct": true,
+        "why": "The secret is shown once, on creation. After that, nobody can read it."
+      },
+      {
+        "text": "Through the Administration API, with the client ID",
+        "correct": false,
+        "why": "The API does not return existing secrets."
+      },
+      {
+        "text": "Through the connector secrets of the cluster",
+        "correct": false,
+        "why": "They are a different thing: values for connectors."
+      }
+    ],
+    "trap": "The secret can be looked up at any time.",
+    "reality": "Client secrets are shown once. One client per application, with only the scopes it needs.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/console/manage-clusters/manage-api-clients/"
+  }
+]

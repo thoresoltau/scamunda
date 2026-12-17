@@ -1,0 +1,482 @@
+[
+  {
+    "id": "hit-policy-priority",
+    "domain": "dmn",
+    "topic": "Hit policies",
+    "scenario": "A decision table comes from another DMN tool and uses the hit policy PRIORITY: several rules match, and the output with the highest priority wins. It should run in Camunda 8.",
+    "question": "What do you do?",
+    "options": [
+      {
+        "text": "Reorder the rules by priority and use FIRST, since PRIORITY is not supported",
+        "correct": true,
+        "why": "Camunda 8 supports UNIQUE, ANY, FIRST, RULE ORDER and COLLECT. FIRST with sorted rules gives the same result."
+      },
+      {
+        "text": "Deploy it unchanged, PRIORITY is part of the DMN standard",
+        "correct": false,
+        "why": "The standard knows PRIORITY and OUTPUT ORDER. The list of supported hit policies in Camunda does not."
+      },
+      {
+        "text": "Use ANY, which returns the best output if rules disagree",
+        "correct": false,
+        "why": "If matching rules have different outputs, ANY is violated."
+      },
+      {
+        "text": "Use COLLECT with MAX, which sorts outputs by priority",
+        "correct": false,
+        "why": "MAX returns the largest value of one output. That works for numbers, not for a priority list."
+      }
+    ],
+    "trap": "In the DMN spec means supported by Camunda.",
+    "reality": "Supported: UNIQUE (default), ANY, FIRST, RULE ORDER, COLLECT. Not supported: PRIORITY and OUTPUT ORDER.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/dmn/decision-table-hit-policy/"
+  },
+  {
+    "id": "unique-overlap",
+    "domain": "dmn",
+    "topic": "UNIQUE",
+    "scenario": "A table without an explicit hit policy has the rules > 20 -> \"salad\" and < 22 -> \"soup\" for the temperature. A business rule task evaluates it with 21.",
+    "question": "What happens?",
+    "options": [
+      {
+        "text": "The result is \"salad\", since the first matching rule wins",
+        "correct": false,
+        "why": "That is FIRST. UNIQUE does not choose."
+      },
+      {
+        "text": "Evaluation fails and an incident is raised at the task",
+        "correct": true,
+        "why": "No hit policy means UNIQUE. Two matching rules violate it."
+      },
+      {
+        "text": "The result is [\"salad\", \"soup\"]",
+        "correct": false,
+        "why": "RULE ORDER or COLLECT would return a list."
+      },
+      {
+        "text": "The result is null, since contradicting rules cancel each other out",
+        "correct": false,
+        "why": "null is the result if no rule matches. Here too many do."
+      }
+    ],
+    "trap": "The default hit policy is FIRST.",
+    "reality": "The default is UNIQUE, and it is strict: two hits are an error. It may work for months until the first 21 degrees.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/dmn/decision-table-hit-policy/"
+  },
+  {
+    "id": "unique-no-match",
+    "domain": "dmn",
+    "topic": "UNIQUE",
+    "scenario": "A UNIQUE table covers the regions DE, AT and CH. A business rule task evaluates it with region = \"FR\" and writes to the result variable discount. The next step is an XOR gateway with = discount > 10 and a default flow.",
+    "question": "Where does the instance fail?",
+    "options": [
+      {
+        "text": "At the business rule task, because no rule matched",
+        "correct": false,
+        "why": "Zero matches do not violate UNIQUE."
+      },
+      {
+        "text": "Nowhere, the default flow is taken",
+        "correct": false,
+        "why": "A null condition is an incident, default flow or not."
+      },
+      {
+        "text": "At the gateway, because discount is null",
+        "correct": true,
+        "why": "UNIQUE allows zero hits, so the task completes with null. The condition then returns null instead of a boolean. Handle null in the condition."
+      },
+      {
+        "text": "Nowhere, missing rules fall back to the first rule",
+        "correct": false,
+        "why": "No hit policy does that."
+      }
+    ],
+    "trap": "No hit fails right at the decision.",
+    "reality": "No matching rule = null result without an incident. The damage appears later. Handle null, or use FIRST and end the table with a rule of dashes. In a UNIQUE table, such a rule would collide with every other hit.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/dmn/decision-table-hit-policy/"
+  },
+  {
+    "id": "any-conflict",
+    "domain": "dmn",
+    "topic": "ANY",
+    "scenario": "A leave request table uses ANY. \"No days left\" -> \"refused\" and \"In probation\" -> \"refused\". Someone adds \"Over 5 years in company\" -> \"approved\". An employee with no days left has been there for 6 years.",
+    "question": "What is the result?",
+    "options": [
+      {
+        "text": "\"refused\", since most matching rules say so",
+        "correct": false,
+        "why": "ANY is not a vote."
+      },
+      {
+        "text": "An arbitrary one of the two outputs",
+        "correct": false,
+        "why": "The name suggests it. But ANY means: it does not matter which, because they are equal."
+      },
+      {
+        "text": "\"refused\", since the first matching rule wins",
+        "correct": false,
+        "why": "That would be FIRST."
+      },
+      {
+        "text": "The hit policy is violated and the evaluation fails",
+        "correct": true,
+        "why": "ANY allows several hits only if all of them have the same output."
+      }
+    ],
+    "trap": "ANY returns any of the matches.",
+    "reality": "ANY: several hits are fine as long as the outputs are identical. Different outputs violate the policy.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/dmn/decision-table-hit-policy/"
+  },
+  {
+    "id": "collect-vs-rule-order",
+    "domain": "dmn",
+    "topic": "COLLECT",
+    "scenario": "A table returns all ads that fit a user. The front end shows the list and assumes that the first element is the most important one. The hit policy is COLLECT without an aggregator.",
+    "question": "What is wrong?",
+    "options": [
+      {
+        "text": "COLLECT guarantees no order, RULE ORDER is needed",
+        "correct": true,
+        "why": "Both return all hits. Only RULE ORDER guarantees the order of the rules in the table."
+      },
+      {
+        "text": "COLLECT without an aggregator returns only the number of hits",
+        "correct": false,
+        "why": "That is the COUNT aggregator. Without one you get the list."
+      },
+      {
+        "text": "COLLECT sorts alphabetically, FIRST is needed",
+        "correct": false,
+        "why": "It does not sort at all, and FIRST returns a single hit."
+      },
+      {
+        "text": "COLLECT removes duplicates, so ads are missing",
+        "correct": false,
+        "why": "Nothing is deduplicated."
+      }
+    ],
+    "trap": "COLLECT returns the rules from top to bottom.",
+    "reality": "List in table order: RULE ORDER. List without a guaranteed order: COLLECT.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/dmn/decision-table-hit-policy/"
+  },
+  {
+    "id": "collect-count",
+    "domain": "dmn",
+    "topic": "COLLECT aggregators",
+    "scenario": "A COLLECT table has the rules >= 1 -> 100, >= 2 -> 200, >= 3 -> 300, >= 5 -> 500 for years of service. The aggregator is COUNT. The input is 4.",
+    "question": "What is the result?",
+    "options": [
+      {
+        "text": "600",
+        "correct": false,
+        "why": "That would be SUM: 100 + 200 + 300."
+      },
+      {
+        "text": "3",
+        "correct": true,
+        "why": "COUNT returns the number of matching rules. The output values do not matter."
+      },
+      {
+        "text": "300",
+        "correct": false,
+        "why": "That would be MAX."
+      },
+      {
+        "text": "[100, 200, 300]",
+        "correct": false,
+        "why": "That would be COLLECT without an aggregator."
+      }
+    ],
+    "trap": "COUNT adds up the output values.",
+    "reality": "SUM adds, MIN and MAX select, COUNT counts hits. With an aggregator the result is a single value.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/dmn/decision-table-hit-policy/"
+  },
+  {
+    "id": "collect-aggregator-outputs",
+    "domain": "dmn",
+    "topic": "COLLECT aggregators",
+    "scenario": "A COLLECT (SUM) table returns the risk surcharge. Now it should also return the reason in a second output column.",
+    "question": "What is the consequence?",
+    "options": [
+      {
+        "text": "The numbers are summed up, the reasons are concatenated",
+        "correct": false,
+        "why": "There are no aggregators per column."
+      },
+      {
+        "text": "The second output is ignored silently",
+        "correct": false,
+        "why": "The model is invalid. Silence is not the problem here."
+      },
+      {
+        "text": "An aggregator allows one output only, so the table has to be restructured",
+        "correct": true,
+        "why": "Use COLLECT without an aggregator and sum up in a literal expression, or use a second decision."
+      },
+      {
+        "text": "The aggregation changes to COUNT, since text cannot be summed up",
+        "correct": false,
+        "why": "Nothing switches automatically."
+      }
+    ],
+    "trap": "Aggregators work per column.",
+    "reality": "COLLECT with an aggregator = exactly one output.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/dmn/decision-table-hit-policy/"
+  },
+  {
+    "id": "drd-required-decision",
+    "domain": "dmn",
+    "topic": "DRD",
+    "scenario": "Decision \"Dish\" depends on decision \"Season\" (id: season_id, name: \"Season\", single output named \"result\"). An input expression in \"Dish\" should use the season.",
+    "question": "Which expression is right?",
+    "options": [
+      {
+        "text": "Season",
+        "correct": false,
+        "why": "The name is a label for humans. It is not used as a variable."
+      },
+      {
+        "text": "result",
+        "correct": false,
+        "why": "The output name matters only with several outputs, and then as season_id.result."
+      },
+      {
+        "text": "season_id[1]",
+        "correct": false,
+        "why": "The result is a list only for RULE ORDER and COLLECT."
+      },
+      {
+        "text": "season_id",
+        "correct": true,
+        "why": "The result of a required decision table is available under its decision ID. With only one output, the value is directly there."
+      }
+    ],
+    "trap": "Dependent decisions refer to each other by name.",
+    "reality": "Decision table: access by decision ID. Literal expression: access by variable name. Several outputs: decisionId.outputName.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/dmn/decision-requirements-graph/"
+  },
+  {
+    "id": "drd-literal-variable",
+    "domain": "dmn",
+    "topic": "Literal expression",
+    "scenario": "A literal expression decision has the id calc_fee and the variable name fee. A decision that depends on it uses calc_fee and gets null.",
+    "question": "What is the cause?",
+    "options": [
+      {
+        "text": "The result of a literal expression is accessed by its variable name",
+        "correct": true,
+        "why": "So fee. This differs from decision tables. The docs recommend using the decision ID as variable name, precisely because of this."
+      },
+      {
+        "text": "Literal expressions cannot be required by other decisions",
+        "correct": false,
+        "why": "They can. Combining results is their main use."
+      },
+      {
+        "text": "The result has to be read as calc_fee.fee",
+        "correct": false,
+        "why": "That is the syntax for tables with several outputs."
+      },
+      {
+        "text": "The id must not contain an underscore",
+        "correct": false,
+        "why": "Underscores are allowed. Dashes are not."
+      }
+    ],
+    "trap": "Always the decision ID.",
+    "reality": "Table = decision ID. Literal expression = variable name. Make both equal and the question never comes up.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/dmn/decision-literal-expression/"
+  },
+  {
+    "id": "decision-id-kebab",
+    "domain": "dmn",
+    "topic": "Decision ID",
+    "scenario": "A decision has the id risk-level. The business rule task works. Then a second decision requires it and uses risk-level in an expression.",
+    "question": "What happens?",
+    "options": [
+      {
+        "text": "It works, since FEEL allows dashes in names",
+        "correct": false,
+        "why": "FEEL is generous with names, but the Camunda docs rule out dashes explicitly."
+      },
+      {
+        "text": "FEEL reads it as risk minus level, so the result is not accessible",
+        "correct": true,
+        "why": "The dash is an operator. Use camelCase or snake_case for decision IDs, variable names and output names."
+      },
+      {
+        "text": "The deployment is rejected because of the invalid id",
+        "correct": false,
+        "why": "The business rule task has already worked with it. The id is only a problem in expressions."
+      },
+      {
+        "text": "It works, but only with the hit policy UNIQUE",
+        "correct": false,
+        "why": "Hit policies have no influence on names."
+      }
+    ],
+    "trap": "An ID is only a string.",
+    "reality": "DMN ids become FEEL variables. No dashes, no spaces.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/dmn/decision-table/"
+  },
+  {
+    "id": "drd-input-data",
+    "domain": "dmn",
+    "topic": "DRD elements",
+    "scenario": "A DRD contains the input data element \"Customer age\" connected to a decision. The input expression of the decision table is age. The process variable is called customerAge, and the evaluation sees null.",
+    "question": "What does the input data element contribute?",
+    "options": [
+      {
+        "text": "It maps \"Customer age\" to age, but the name is misspelled",
+        "correct": false,
+        "why": "It never maps anything, with or without typos."
+      },
+      {
+        "text": "It validates that the variable exists, hence the null",
+        "correct": false,
+        "why": "There is no validation. The null comes from the missing variable age."
+      },
+      {
+        "text": "Nothing at runtime, only the input expression counts",
+        "correct": true,
+        "why": "Input data and knowledge sources have no execution semantics. Either rename the variable, or map it with an input mapping."
+      },
+      {
+        "text": "It loads the value, if it is connected to a knowledge source",
+        "correct": false,
+        "why": "Knowledge sources are ignored in execution as well."
+      }
+    ],
+    "trap": "Input data declares the parameters of the decision.",
+    "reality": "Executable in the DRD are decisions, and business knowledge models as functions. Input data and knowledge sources are documentation.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/dmn/decision-requirements-graph/"
+  },
+  {
+    "id": "unary-test-placeholder",
+    "domain": "dmn",
+    "topic": "Unary tests",
+    "scenario": "A rule should match if the email address (input expression: email) ends with \"@camunda.com\".",
+    "question": "Which input entry is right?",
+    "options": [
+      {
+        "text": "= ends with(email, \"@camunda.com\")",
+        "correct": false,
+        "why": "DMN cells contain FEEL directly. The leading = is the expression marker in BPMN properties."
+      },
+      {
+        "text": "\"@camunda.com\"",
+        "correct": false,
+        "why": "This checks for equality with the complete string."
+      },
+      {
+        "text": "ends with(\"@camunda.com\")",
+        "correct": false,
+        "why": "The function needs both arguments. The input value is passed implicitly only to operators and intervals."
+      },
+      {
+        "text": "ends with(?, \"@camunda.com\")",
+        "correct": true,
+        "why": "In unary tests, ? stands for the input value. You need it when an operator is not enough."
+      }
+    ],
+    "trap": "DMN cells are ordinary FEEL expressions.",
+    "reality": "Input entries are unary tests: < 10, [1..5], \"a\",\"b\", not(\"x\"), or any boolean expression with ?. Output entries are normal FEEL.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/feel/language-guide/feel-unary-tests/"
+  },
+  {
+    "id": "unary-test-interval",
+    "domain": "dmn",
+    "topic": "Unary tests",
+    "scenario": "Rule 1 covers age ]18..65[, rule 2 covers [65..120]. The table uses UNIQUE.",
+    "question": "What happens for age = 18 and age = 65?",
+    "options": [
+      {
+        "text": "18 matches no rule, 65 matches rule 2",
+        "correct": true,
+        "why": "Reversed brackets are open boundaries: ]18..65[ means greater than 18 and less than 65. The same as (18..65)."
+      },
+      {
+        "text": "18 matches rule 1, 65 violates UNIQUE",
+        "correct": false,
+        "why": "That would need [18..65]."
+      },
+      {
+        "text": "18 matches rule 1, 65 matches rule 2",
+        "correct": false,
+        "why": "That would need [18..65)."
+      },
+      {
+        "text": "Neither matches, since ]a..b[ is not valid FEEL",
+        "correct": false,
+        "why": "It is valid, just rarely seen outside of exams."
+      }
+    ],
+    "trap": "Every square bracket is inclusive.",
+    "reality": "[ ] inwards = closed. ( ) or outward-facing ] [ = open. Check boundary values before your customers do.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/feel/language-guide/feel-unary-tests/"
+  },
+  {
+    "id": "business-rule-result",
+    "domain": "dmn",
+    "topic": "Business rule task",
+    "scenario": "A business rule task calls a UNIQUE table with the two outputs approved and limit. The result variable is decision. The gateway checks = approved and raises an incident.",
+    "question": "How do you access the value?",
+    "options": [
+      {
+        "text": "decision[1].approved",
+        "correct": false,
+        "why": "UNIQUE returns a single context, not a list."
+      },
+      {
+        "text": "decision.approved",
+        "correct": true,
+        "why": "Several outputs are returned as a context in the result variable. An output mapping could flatten it."
+      },
+      {
+        "text": "approved, after setting resultVariable to an empty string",
+        "correct": false,
+        "why": "The result variable is mandatory. Outputs are not spread into the process."
+      },
+      {
+        "text": "decisionOutput.approved",
+        "correct": false,
+        "why": "That does not exist. The name is the one you configured."
+      }
+    ],
+    "trap": "Outputs become process variables of the same name.",
+    "reality": "Everything is in resultVariable. One output: the value. Several: a context. RULE ORDER or COLLECT: a list.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/business-rule-tasks/"
+  },
+  {
+    "id": "business-rule-binding",
+    "domain": "dmn",
+    "topic": "Version binding",
+    "scenario": "A process has been calling the decision \"fee\" without a binding type for months. On Friday, someone deploys a new version of the DMN file alone. Running instances have not yet reached the business rule task.",
+    "question": "Which version do they use?",
+    "options": [
+      {
+        "text": "The old one, since versions are fixed when the instance is created",
+        "correct": false,
+        "why": "Only the process version is fixed. Links to decisions, forms and called processes follow their binding."
+      },
+      {
+        "text": "The old one, since the process was not deployed again",
+        "correct": false,
+        "why": "With deployment binding that would be right."
+      },
+      {
+        "text": "The new one, since the default is latest, resolved when the task is activated",
+        "correct": true,
+        "why": "Without bindingType, latest applies. Very practical for hotfixes, and equally for Friday incidents."
+      },
+      {
+        "text": "An incident is raised, since two versions are available",
+        "correct": false,
+        "why": "Several versions are normal."
+      }
+    ],
+    "trap": "An instance keeps everything in the version it started with.",
+    "reality": "latest (default): at activation. deployment: from the same deployment. versionTag: newest version with this tag. The same for call activities and linked forms.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/business-rule-tasks/"
+  }
+]

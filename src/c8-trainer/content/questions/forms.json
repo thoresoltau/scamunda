@@ -1,0 +1,292 @@
+[
+  {
+    "id": "form-key-path",
+    "domain": "forms",
+    "topic": "Data binding",
+    "scenario": "A form has a group with path customer.address. The text field in it has the key city. The user enters \"Cologne\" and submits.",
+    "question": "What data does the form submit?",
+    "options": [
+      {
+        "text": "{\"customer\": {\"address\": {\"city\": \"Cologne\"}}}",
+        "correct": true,
+        "why": "The group path is a prefix for the keys of its fields. The complete key is customer.address.city."
+      },
+      {
+        "text": "{\"city\": \"Cologne\"}",
+        "correct": false,
+        "why": "That would be a group without a path."
+      },
+      {
+        "text": "{\"customer.address.city\": \"Cologne\"}",
+        "correct": false,
+        "why": "Dots create nested objects, not variable names containing dots."
+      },
+      {
+        "text": "{\"customer.address\": {\"city\": \"Cologne\"}}",
+        "correct": false,
+        "why": "Each segment of the path is its own level."
+      }
+    ],
+    "trap": "Groups are only layout.",
+    "reality": "Key = input and output binding. Paths nest, and group paths are prefixed.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/forms/configuration/forms-config-data-binding/"
+  },
+  {
+    "id": "form-dynamic-options",
+    "domain": "forms",
+    "topic": "Dynamic options",
+    "scenario": "A select field should offer the values from the process variable cities = [\"Cologne\", \"Berlin\"]. The team has built a worker that turns it into [{label, value}] objects.",
+    "question": "Is this worker needed?",
+    "options": [
+      {
+        "text": "Yes, options must always be objects with label and value",
+        "correct": false,
+        "why": "Only if the two differ."
+      },
+      {
+        "text": "No, a list of plain strings is accepted as a shorthand",
+        "correct": true,
+        "why": "If label and value are the same, strings, numbers and booleans can be used directly as options."
+      },
+      {
+        "text": "No, but the list must be passed as a comma-separated string",
+        "correct": false,
+        "why": "An array is expected."
+      },
+      {
+        "text": "Yes, as dynamic options can only be loaded through a connector",
+        "correct": false,
+        "why": "They come from form data or from a FEEL expression."
+      }
+    ],
+    "trap": "Options need a fixed object structure.",
+    "reality": "Options: static, from an input key, or from a FEEL expression. Accepted are [{label, value}], [{value}] or plain values.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/forms/configuration/forms-config-options/"
+  },
+  {
+    "id": "form-dynamic-list",
+    "domain": "forms",
+    "topic": "Dynamic list",
+    "scenario": "Two dynamic lists in one form should both write to the path contacts: one for business contacts, one for private ones.",
+    "question": "What applies here?",
+    "options": [
+      {
+        "text": "They may share the path, the entries are concatenated",
+        "correct": false,
+        "why": "That would be merging arrays without a defined order. It is not supported."
+      },
+      {
+        "text": "They may share the path if their field keys differ",
+        "correct": false,
+        "why": "That rule applies to groups."
+      },
+      {
+        "text": "Dynamic lists cannot share a path, each one needs its own",
+        "correct": true,
+        "why": "They are bound to an array, so sharing with other lists or groups is not possible."
+      },
+      {
+        "text": "Only one dynamic list is allowed per form",
+        "correct": false,
+        "why": "Several are fine with different paths."
+      }
+    ],
+    "trap": "Lists bind like groups.",
+    "reality": "Groups may share a path as long as the fields do not conflict. Dynamic lists may not.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/forms/configuration/forms-config-data-binding/"
+  },
+  {
+    "id": "form-templating",
+    "domain": "forms",
+    "topic": "Form templating",
+    "scenario": "A text component should list all items with the currency, which is defined outside the items array. The output shows the prices, but no currency.",
+    "code": "{{#loop items}}\n{{name}}: {{currency}}{{price}}\n{{/loop}}",
+    "question": "What fixes it?",
+    "options": [
+      {
+        "text": "{{this.currency}}",
+        "correct": false,
+        "why": "this is the current element, and it has no currency."
+      },
+      {
+        "text": "{{= currency}}",
+        "correct": false,
+        "why": "Feelers takes FEEL without the equals sign. The scope stays the same."
+      },
+      {
+        "text": "{{root.currency}}",
+        "correct": false,
+        "why": "There is no such accessor."
+      },
+      {
+        "text": "{{parent.currency}}",
+        "correct": true,
+        "why": "Inside a loop you are in the scope of the element. parent leads to the surrounding data."
+      }
+    ],
+    "trap": "Outer variables are visible in a loop.",
+    "reality": "Feelers: this = element, parent = outer scope. If the data itself has such keys: _this_ and _parent_.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/forms/configuration/forms-config-templating-syntax/"
+  },
+  {
+    "id": "user-task-implementation",
+    "domain": "forms",
+    "topic": "Camunda user task",
+    "scenario": "A custom task app uses POST /v2/user-tasks/{key}/completion. It works for new processes. For an older one, the API does not find the visibly open user task.",
+    "code": "<!-- older process -->\n<userTask id=\"approve\" name=\"Approve\">\n  <extensionElements>\n    <zeebe:assignmentDefinition assignee=\"= approver\" />\n  </extensionElements>\n</userTask>",
+    "question": "What is different in the older process?",
+    "options": [
+      {
+        "text": "The zeebe:userTask element is missing, so it is a job worker-based user task",
+        "correct": true,
+        "why": "Such tasks are jobs of type io.camunda.zeebe:userTask. The user task endpoints of the Orchestration Cluster API do not manage them."
+      },
+      {
+        "text": "The assignment is an expression, the API supports static assignees only",
+        "correct": false,
+        "why": "Expressions are normal here."
+      },
+      {
+        "text": "A linked form is missing, and without a form there is no user task",
+        "correct": false,
+        "why": "Forms are optional."
+      },
+      {
+        "text": "The task must be claimed in Tasklist before the API can see it",
+        "correct": false,
+        "why": "Claiming is not a condition for being found."
+      }
+    ],
+    "trap": "A user task is a user task.",
+    "reality": "Camunda user task (formerly Zeebe user task) = with <zeebe:userTask/>, managed by the engine. Without it: a job, deprecated, no user task API, no listeners.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/user-tasks/"
+  },
+  {
+    "id": "tasklist-candidate-groups",
+    "domain": "forms",
+    "topic": "Tasklist V2",
+    "scenario": "A task has candidateGroups = \"hr\". After the switch to Tasklist V2, colleagues outside the HR group can see it.",
+    "question": "What is the reason?",
+    "options": [
+      {
+        "text": "Group names are now case-sensitive, so \"hr\" has no effect",
+        "correct": false,
+        "why": "IDs are case-sensitive, true. But V2 would show the task even with the right ID."
+      },
+      {
+        "text": "Tasklist V2 relies on authorizations per process definition, not on candidate groups",
+        "correct": true,
+        "why": "Candidate users and groups are not evaluated for visibility in V2. The access restrictions known from V1 are gone."
+      },
+      {
+        "text": "The task is a job worker-based user task, so its groups are ignored",
+        "correct": false,
+        "why": "Those do not show up in Tasklist V2 at all."
+      },
+      {
+        "text": "The migration reset the candidate groups of all running tasks",
+        "correct": false,
+        "why": "The data is still there. It is not used to restrict access."
+      }
+    ],
+    "trap": "Candidate groups are a permission model.",
+    "reality": "In Tasklist V2 candidate groups are metadata. Access is controlled through authorizations at process definition level.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/user-tasks/"
+  },
+  {
+    "id": "user-task-listener-deny",
+    "domain": "forms",
+    "topic": "User task listener",
+    "scenario": "Completing a task should be impossible as long as the variable iban is invalid. The user should keep the task.",
+    "question": "Which mechanism is made for this?",
+    "options": [
+      {
+        "text": "A completing listener that throws a BPMN error",
+        "correct": false,
+        "why": "User task listener jobs cannot throw BPMN errors. And the goal was that the user keeps the task."
+      },
+      {
+        "text": "An end execution listener that fails its job with retries = 0",
+        "correct": false,
+        "why": "By then the task is completed. You get an incident and the user is gone."
+      },
+      {
+        "text": "A completing listener whose job result denies the transition",
+        "correct": true,
+        "why": "Listeners are blocking. If one denies, the task returns to its previous state, here created."
+      },
+      {
+        "text": "An assigning listener that corrects the assignee to the same user",
+        "correct": false,
+        "why": "That reacts to assignment, not to completion."
+      }
+    ],
+    "trap": "Listeners only observe.",
+    "reality": "User task listeners (creating, assigning, updating, completing, canceling) can correct data. Only assigning, updating and completing can deny the transition. Not both in one result: the completion would be rejected.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/concepts/user-task-listeners/"
+  },
+  {
+    "id": "user-task-priority",
+    "domain": "forms",
+    "topic": "User task attributes",
+    "scenario": "Task A has no priority definition. Task B has = customer.priority, which evaluates to 120 for a VIP.",
+    "question": "What happens?",
+    "options": [
+      {
+        "text": "A gets 0, B is limited to 100",
+        "correct": false,
+        "why": "The default is in the middle, and nothing is clamped."
+      },
+      {
+        "text": "A gets 50, B gets 120, the scale is open",
+        "correct": false,
+        "why": "It is not."
+      },
+      {
+        "text": "A has no priority and is listed last, B raises an incident",
+        "correct": false,
+        "why": "Without a definition the default applies."
+      },
+      {
+        "text": "A gets 50, B raises an incident",
+        "correct": true,
+        "why": "Priorities are integers from 0 to 100 with 50 as default. An expression outside this range cannot be used."
+      }
+    ],
+    "trap": "Priority is any number, with 0 as default.",
+    "reality": "0 to 100, default 50, higher = more important. Expressions are evaluated on activation.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/user-tasks/"
+  },
+  {
+    "id": "form-external-reference",
+    "domain": "forms",
+    "topic": "Form reference",
+    "scenario": "A Camunda user task should open in your own React app. You set externalReference in the form definition to the URL of the app. Users report that Tasklist shows no form.",
+    "question": "What do you answer?",
+    "options": [
+      {
+        "text": "This is expected, Tasklist does not render custom form references",
+        "correct": true,
+        "why": "It shows Camunda Forms linked through formId. Interpreting an external reference is up to your app."
+      },
+      {
+        "text": "The attribute must be called formKey for Camunda user tasks",
+        "correct": false,
+        "why": "formKey belongs to the job worker-based variant. For Camunda user tasks, it is externalReference."
+      },
+      {
+        "text": "The form must be embedded into the BPMN XML",
+        "correct": false,
+        "why": "Embedded forms exist only for job worker-based user tasks."
+      },
+      {
+        "text": "Tasklist needs a CORS release to load the app in an iframe",
+        "correct": false,
+        "why": "It does not try to load it."
+      }
+    ],
+    "trap": "Tasklist embeds any form URL, like in Camunda 7.",
+    "reality": "formId = Camunda Form, rendered by Tasklist. externalReference = your own app, your own job.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/user-tasks/"
+  }
+]

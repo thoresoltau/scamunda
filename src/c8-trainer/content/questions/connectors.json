@@ -1,0 +1,451 @@
+[
+  {
+    "id": "connector-secret-syntax",
+    "domain": "connectors",
+    "topic": "Secrets",
+    "scenario": "A REST connector needs a header built in a FEEL expression. The secret CRM_TOKEN exists in the cluster.",
+    "question": "Which notation is right?",
+    "options": [
+      {
+        "text": "= {Authorization: \"Bearer {{secrets.CRM_TOKEN}}\"}",
+        "correct": true,
+        "why": "Secrets are not FEEL variables. The placeholder must be inside a string, and the connector runtime replaces it."
+      },
+      {
+        "text": "= {Authorization: \"Bearer \" + secrets.CRM_TOKEN}",
+        "correct": false,
+        "why": "FEEL looks for a variable called secrets, finds null, and the concatenation is null too. The bare syntax is deprecated anyway."
+      },
+      {
+        "text": "= {Authorization: \"Bearer \" + {{secrets.CRM_TOKEN}}}",
+        "correct": false,
+        "why": "Without quotes this is not valid FEEL."
+      },
+      {
+        "text": "= {Authorization: \"Bearer ${secrets.CRM_TOKEN}\"}",
+        "correct": false,
+        "why": "That is for shells. The syntax is {{secrets.NAME}}."
+      }
+    ],
+    "trap": "Secrets can be used like variables.",
+    "reality": "\"{{secrets.NAME}}\" as a placeholder in a string. The engine passes it on unresolved, the connector runtime inserts the value.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/connectors/use-connectors/"
+  },
+  {
+    "id": "connector-secret-visibility",
+    "domain": "connectors",
+    "topic": "Secrets",
+    "scenario": "An auditor asks whether API keys from connector secrets are stored in process variables and therefore visible in Operate.",
+    "question": "What is correct for a key used as {{secrets.API_KEY}} in an input field?",
+    "options": [
+      {
+        "text": "Operate shows the value, since input mappings are evaluated in the engine",
+        "correct": false,
+        "why": "They are, but the engine only knows the placeholder."
+      },
+      {
+        "text": "Operate shows the placeholder, the connector runtime resolves it on execution",
+        "correct": true,
+        "why": "The engine sees only text. This changes if the external system echoes the key and you map the response into a variable."
+      },
+      {
+        "text": "Operate masks the value, since it recognises secret variables",
+        "correct": false,
+        "why": "There are no secret variables. Nothing needs masking."
+      },
+      {
+        "text": "The gateway replaces the value before the broker stores it",
+        "correct": false,
+        "why": "The gateway does not touch it."
+      }
+    ],
+    "trap": "The engine resolves secrets.",
+    "reality": "Secrets are resolved at the last moment in the connector runtime. Never write them into result variables.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/connectors/use-connectors/"
+  },
+  {
+    "id": "connector-inbound-version",
+    "domain": "connectors",
+    "topic": "Inbound connector",
+    "scenario": "Process v1 has an intermediate webhook connector, and 200 instances are waiting there. You deploy v2, in which the webhook ID has changed. Afterwards, calls to the old URL fail.",
+    "question": "Why?",
+    "options": [
+      {
+        "text": "Waiting instances have been migrated to v2 automatically",
+        "correct": false,
+        "why": "Instances stay on their version until somebody migrates them."
+      },
+      {
+        "text": "Webhook connectors are allowed at start events only",
+        "correct": false,
+        "why": "They also work for intermediate and boundary events and for receive tasks."
+      },
+      {
+        "text": "The connector runtime activates inbound connectors of the latest version only",
+        "correct": true,
+        "why": "Deploying v2 deactivates the connectors of v1. The waiting instances still have subscriptions, but nobody calls them. Migrate them."
+      },
+      {
+        "text": "The webhook was bound to one instance and that one has completed",
+        "correct": false,
+        "why": "Inbound connectors belong to the process definition, not to instances."
+      }
+    ],
+    "trap": "Each version keeps its own endpoints.",
+    "reality": "Inbound connectors live per process definition and only for the latest version. Plan migration whenever the configuration changes.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/connectors/connector-types/"
+  },
+  {
+    "id": "connector-inbound-idempotency",
+    "domain": "connectors",
+    "topic": "Inbound connector",
+    "scenario": "A webhook starts processes. The sender repeats calls after timeouts, so orders are created twice.",
+    "question": "What is the intended solution?",
+    "options": [
+      {
+        "text": "Use a plain start event and a correlation key",
+        "correct": false,
+        "why": "A plain start event creates an instance directly. There is no message, so there is no uniqueness check."
+      },
+      {
+        "text": "Use an activation condition that checks whether an instance exists",
+        "correct": false,
+        "why": "The condition sees only the request, no process variables and no other instances."
+      },
+      {
+        "text": "Use the same deduplication ID for all start events",
+        "correct": false,
+        "why": "That groups connector elements into one subscription. It does not deduplicate requests."
+      },
+      {
+        "text": "Use a message start event and set a message ID expression",
+        "correct": true,
+        "why": "The connector then publishes a message. Zeebe rejects the same message ID as long as the first message is buffered."
+      }
+    ],
+    "trap": "Deduplication ID prevents duplicate requests.",
+    "reality": "Message ID expression: idempotency per request. Deduplication ID: several BPMN elements share one consumer.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/connectors/use-connectors/inbound/"
+  },
+  {
+    "id": "connector-error-expression",
+    "domain": "connectors",
+    "topic": "Error handling",
+    "scenario": "An error boundary event with code 404 is attached to a REST connector task. The service returns 404, and the task ends in an incident.",
+    "question": "What is missing?",
+    "options": [
+      {
+        "text": "An error expression that turns the response into bpmnError(\"404\", ...)",
+        "correct": true,
+        "why": "Connectors throw technical errors only. You decide in the error expression which of them is a business case."
+      },
+      {
+        "text": "The HTTP status has to be registered as an error code in the element template",
+        "correct": false,
+        "why": "Templates do not have this setting."
+      },
+      {
+        "text": "Retries have to be 0, otherwise the boundary event is not reached",
+        "correct": false,
+        "why": "With 0 retries the incident only comes sooner."
+      },
+      {
+        "text": "The connector must run as a job worker to be able to throw errors",
+        "correct": false,
+        "why": "The runtime is a job worker already. What it needs is the instruction."
+      }
+    ],
+    "trap": "A connector maps HTTP errors to BPMN errors itself.",
+    "reality": "Error expression: bpmnError(code, message, variables) for business errors, jobError(message, variables, retries, backoff) for technical ones, null = no error.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/connectors/use-connectors/"
+  },
+  {
+    "id": "connector-joberror-default",
+    "domain": "connectors",
+    "topic": "Error handling",
+    "scenario": "For HTTP 503, the error expression returns the following. The task has been configured with 5 retries.",
+    "code": "if error.code = \"503\" then jobError(\"Service down\") else null",
+    "question": "What happens on the first 503?",
+    "options": [
+      {
+        "text": "Four more attempts, since the retries of the task apply",
+        "correct": false,
+        "why": "jobError overrides them with its own default."
+      },
+      {
+        "text": "An incident right away",
+        "correct": true,
+        "why": "Without further arguments, retries defaults to 0 and the backoff to PT0S. Pass job.retries - 1 and a backoff if you want to retry."
+      },
+      {
+        "text": "Endless attempts, since no limit was given",
+        "correct": false,
+        "why": "The default is 0, not infinity."
+      },
+      {
+        "text": "A BPMN error with the code 503",
+        "correct": false,
+        "why": "That would be bpmnError()."
+      }
+    ],
+    "trap": "jobError keeps the retries of the task.",
+    "reality": "jobError(message) = fail with retries 0 = incident. Typical retry: jobError(\"down\", {}, job.retries - 1, @\"PT30S\").",
+    "ref": "https://docs.camunda.io/docs/8.8/components/connectors/use-connectors/"
+  },
+  {
+    "id": "connector-result-expression",
+    "domain": "connectors",
+    "topic": "Response mapping",
+    "scenario": "Of a large REST response, only the temperature should end up in the process, as the variable temp.",
+    "question": "Which configuration is right?",
+    "options": [
+      {
+        "text": "Result variable: response.body.current.temperature",
+        "correct": false,
+        "why": "The result variable is just a name for the complete response."
+      },
+      {
+        "text": "Result expression: = temp: response.body.current.temperature",
+        "correct": false,
+        "why": "Without braces this is no context."
+      },
+      {
+        "text": "Result expression: = {temp: response.body.current.temperature}",
+        "correct": true,
+        "why": "The result expression returns a context, and each entry becomes a process variable."
+      },
+      {
+        "text": "Output mapping: = response.body.current.temperature -> temp, without further fields",
+        "correct": false,
+        "why": "response is available in the result expression and the error expression, but not in an output mapping. It is no process variable."
+      }
+    ],
+    "trap": "Result variable and result expression are the same.",
+    "reality": "Result variable: everything under one name. Result expression: a FEEL context with selected, transformed values.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/connectors/use-connectors/"
+  },
+  {
+    "id": "ootb-template-openapi",
+    "domain": "connectors",
+    "topic": "Element templates",
+    "scenario": "Your team calls an internal REST API with 12 endpoints. You have an OpenAPI file. Modelers should get a proper configuration UI without URL and header details, and you do not want to write Java.",
+    "question": "What is the shortest way?",
+    "options": [
+      {
+        "text": "Write an OutboundConnectorFunction with the Connector SDK for each endpoint",
+        "correct": false,
+        "why": "Works, but is exactly the Java you wanted to avoid."
+      },
+      {
+        "text": "Upload the OpenAPI file to the cluster, which then offers the endpoints as tasks",
+        "correct": false,
+        "why": "Clusters do not process OpenAPI files."
+      },
+      {
+        "text": "Store the OpenAPI file in a task header, the worker reads it at runtime",
+        "correct": false,
+        "why": "Then you first have to write this remarkable worker."
+      },
+      {
+        "text": "Generate connector templates from the OpenAPI file, based on the REST connector",
+        "correct": true,
+        "why": "Web Modeler imports OpenAPI, Swagger or Postman collections. The result is element templates, run by the existing REST connector."
+      }
+    ],
+    "trap": "A new connector always needs code.",
+    "reality": "Template = UI and preset properties in the BPMN. Runtime = job worker or connector. For REST APIs a template is often all you need.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/web-modeler/element-templates/element-template-generator/"
+  },
+  {
+    "id": "filepicker-array",
+    "domain": "connectors",
+    "topic": "Document handling",
+    "scenario": "A form has a filepicker with the key invoice, limited to one file. A connector should send the document and is configured with = invoice. It complains about an unexpected type.",
+    "question": "Which expression is right?",
+    "options": [
+      {
+        "text": "= invoice[1]",
+        "correct": true,
+        "why": "The filepicker always returns an array of document references, even for a single file. And FEEL starts counting at 1."
+      },
+      {
+        "text": "= invoice[0]",
+        "correct": false,
+        "why": "Index 0 returns null in FEEL."
+      },
+      {
+        "text": "= invoice.content",
+        "correct": false,
+        "why": "The process holds references with metadata, not file contents."
+      },
+      {
+        "text": "= invoice.documentId",
+        "correct": false,
+        "why": "On a list, this projection returns a list of IDs. The connector needs the reference object."
+      }
+    ],
+    "trap": "Single file means single object.",
+    "reality": "Filepicker = always an array of references. The file itself is in document storage and expires after a TTL (30 days by default in SaaS).",
+    "ref": "https://docs.camunda.io/docs/8.8/components/document-handling/upload-document-to-bpmn-process/"
+  },
+  {
+    "id": "idp-unstructured",
+    "domain": "connectors",
+    "topic": "IDP",
+    "scenario": "Incoming emails with free text should be analysed for customer number and reason of cancellation. The position of the data changes from mail to mail.",
+    "question": "Which IDP approach fits?",
+    "options": [
+      {
+        "text": "Structured extraction, since the fields to find are known",
+        "correct": false,
+        "why": "What matters is the layout, not whether you know the fields. Structured means fixed positions, as in forms."
+      },
+      {
+        "text": "Unstructured extraction with extraction fields, evaluated by an LLM",
+        "correct": true,
+        "why": "Made for free text without a fixed layout. You define and test the fields as a template and use it as a task."
+      },
+      {
+        "text": "Classification only, it returns the extracted values as well",
+        "correct": false,
+        "why": "Classification assigns documents to an extraction template. It extracts nothing."
+      },
+      {
+        "text": "A FEEL expression with matches() on the document variable",
+        "correct": false,
+        "why": "The variable contains a reference, not the text."
+      }
+    ],
+    "trap": "Known fields = structured document.",
+    "reality": "Structured: fixed layout. Unstructured: free text, LLM. Classification: which template is responsible?",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/web-modeler/idp/idp-key-concepts/"
+  },
+  {
+    "id": "adhoc-no-active-elements",
+    "domain": "connectors",
+    "topic": "Ad-hoc subprocess",
+    "scenario": "An ad-hoc subprocess (BPMN implementation) is entered. Its expression activeElementsCollection returns an empty list.",
+    "question": "What happens?",
+    "options": [
+      {
+        "text": "The subprocess completes immediately, like a multi-instance with an empty list",
+        "correct": false,
+        "why": "Similar idea, opposite behaviour."
+      },
+      {
+        "text": "All inner elements are activated as a fallback",
+        "correct": false,
+        "why": "Nothing is activated that is not listed."
+      },
+      {
+        "text": "Nothing is activated, and the subprocess stays active",
+        "correct": true,
+        "why": "Documented, and a nice trap: no inner element completes, so nothing ever triggers the completion."
+      },
+      {
+        "text": "An incident, since at least one element has to be active",
+        "correct": false,
+        "why": "An incident comes from something that is no list of strings, or from unknown element IDs."
+      }
+    ],
+    "trap": "Empty list = skip, as in multi-instance.",
+    "reality": "Multi-instance with []: done at once. Ad-hoc subprocess with []: active and waiting. Catch the empty case before.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/modeler/bpmn/ad-hoc-subprocesses/"
+  },
+  {
+    "id": "ai-agent-tools",
+    "domain": "connectors",
+    "topic": "AI Agent",
+    "scenario": "An ad-hoc subprocess for an AI agent contains \"Search customer\" -> \"Load contract\" (connected by a sequence flow), \"Send email\", and an error boundary event on \"Send email\".",
+    "question": "Which tools does the LLM see?",
+    "options": [
+      {
+        "text": "\"Search customer\", \"Load contract\" and \"Send email\"",
+        "correct": false,
+        "why": "\"Load contract\" has an incoming flow, so it is no root node."
+      },
+      {
+        "text": "All four, including the boundary event",
+        "correct": false,
+        "why": "Boundary events are excluded explicitly."
+      },
+      {
+        "text": "Only those listed in activeElementsCollection",
+        "correct": false,
+        "why": "With the job worker implementation the agent decides. The collection belongs to the BPMN implementation."
+      },
+      {
+        "text": "\"Search customer\" and \"Send email\"",
+        "correct": true,
+        "why": "Tools are elements without incoming flows, boundary events excluded. \"Load contract\" runs as part of the first tool."
+      }
+    ],
+    "trap": "Every activity is a tool.",
+    "reality": "Tool = root node in the ad-hoc subprocess. Name = element ID, description = documentation (otherwise the element name), parameters = fromAi() in the input mappings.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/connectors/out-of-the-box-connectors/agentic-ai-aiagent-tool-definitions/"
+  },
+  {
+    "id": "ai-agent-fromai",
+    "domain": "connectors",
+    "topic": "AI Agent",
+    "scenario": "The tool \"Get order\" has the input mapping = toolCall.orderId -> orderId. The LLM calls the tool, but never supplies an order ID.",
+    "question": "What is missing?",
+    "options": [
+      {
+        "text": "fromAi(toolCall.orderId, \"The order ID\", \"string\") in the mapping",
+        "correct": true,
+        "why": "The connector builds the input schema from fromAi() calls. Without one, the schema is empty and the LLM knows of no parameter."
+      },
+      {
+        "text": "A system prompt that lists all variable names",
+        "correct": false,
+        "why": "It might help by luck. The tool schema is still empty."
+      },
+      {
+        "text": "An output mapping that writes orderId back to toolCall",
+        "correct": false,
+        "why": "The result of a tool goes to toolCallResult. That does not declare inputs."
+      },
+      {
+        "text": "propagateAllParentVariables on the ad-hoc subprocess",
+        "correct": false,
+        "why": "That attribute belongs to call activities."
+      }
+    ],
+    "trap": "The LLM recognises parameters by variable name.",
+    "reality": "fromAi() returns its value unchanged. Its purpose is the declaration: name, description, type and schema for the LLM.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/connectors/out-of-the-box-connectors/agentic-ai-aiagent-tool-definitions/"
+  },
+  {
+    "id": "ai-agent-subprocess-vs-task",
+    "domain": "connectors",
+    "topic": "Agentic orchestration",
+    "scenario": "A support agent should choose between five tools by itself, as often as needed. You do not want to model the loop between LLM and tools.",
+    "question": "Which implementation do you choose?",
+    "options": [
+      {
+        "text": "AI Agent Task with a multi-instance marker over the tools",
+        "correct": false,
+        "why": "Multi-instance iterates over a known list. The agent decides only after each result."
+      },
+      {
+        "text": "AI Agent Sub-process",
+        "correct": true,
+        "why": "It resolves the tools and handles the feedback loop itself, based on an ad-hoc subprocess with a job worker implementation."
+      },
+      {
+        "text": "AI Agent Task without tools",
+        "correct": false,
+        "why": "This is a single LLM call without access to tools."
+      },
+      {
+        "text": "One REST connector per LLM call, with an XOR gateway for each tool",
+        "correct": false,
+        "why": "You would be building by hand what you wanted to avoid."
+      }
+    ],
+    "trap": "The agent is always a single service task.",
+    "reality": "Sub-process: loop included, recommended for most cases. Task: you model the loop around it yourself, or use it without tools for a one-off call.",
+    "ref": "https://docs.camunda.io/docs/8.8/components/connectors/out-of-the-box-connectors/agentic-ai-aiagent/"
+  }
+]
