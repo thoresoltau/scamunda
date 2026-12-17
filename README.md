@@ -1,33 +1,35 @@
 # Scamunda
 
-Gemeinsames Projekt für zwei eigenständige Prüfungstrainer zur Vorbereitung auf den **Camunda Certified Professional – Developer (Camunda 8.8)** (60 Fragen, 75 Minuten, 65 % Bestehgrenze).
+Two standalone exam trainers under one roof to get you through the **Camunda Certified Professional – Developer (Camunda 8.8)** exam (60 questions, 75 minutes, 65% to pass) without losing your mind to BPMN edge cases and FEEL quirks.
 
-## Starten
+## Quick start
 
 ```bash
 pnpm install
 pnpm dev
 ```
 
-Die App läuft fest auf **http://localhost:8808** (`strictPort: true`), damit der im `localStorage` gespeicherte Lernstand nicht durch Port-Wechsel verloren geht.
+The app is pinned to **http://localhost:8808** (`strictPort: true`) so a random port change doesn't wipe your `localStorage` progress.
 
-## Routen
+Want to take it offline with zero setup? Run `pnpm bundle` and double-click `bundle/index.html` — no dev server or Node required.
 
-- **`/`** — Gemeinsame Startseite (Hub) mit Trainer-Auswahl, Live-Lernstand und Tastatur-Schnellstart (`1` / `2`)
-- **`/zeebe-drill/`** — **ZEEBE.DRILL** (Nordic Petrol / Cyan, 190 Fragen, 6 BPMN-Traps, 12 FEEL-Labs)
-- **`/c8-trainer/`** — **c8 trainer** (Warm Carbon / Amber, 211 Fragen, 19 Spot-the-Trap-Aufgaben, 7 FEEL-Fixes + Sandbox)
+## What's inside
 
-Beide Trainer speichern ihren Lernstand unter getrennten `localStorage`-Keys (`camundankbar_c88_progress_v1` und `c8-trainer`) und stören sich gegenseitig nicht.
+- **`/`** — Shared launcher (Hub) with live progress for both apps and quick keyboard launch (`1` / `2`)
+- **`/zeebe-drill/`** — **ZEEBE.DRILL** (Nordic Petrol / Cyan · 190 questions, 6 BPMN traps, 12 FEEL labs)
+- **`/c8-trainer/`** — **c8 trainer** (Warm Carbon / Amber · 211 questions, 19 Spot-the-Trap challenges, 7 FEEL fixes + interactive sandbox)
 
-## Befehle
+Both trainers keep their progress under separate `localStorage` keys (`camundankbar_c88_progress_v1` and `c8-trainer`), so they won't step on each other's toes.
+
+## Scripts
 
 ```bash
-pnpm dev        # Entwicklungsserver auf http://localhost:8808
-pnpm start      # Entwicklungsserver inkl. Browser öffnen
-pnpm test       # Alle Tests (Hub, ZEEBE.DRILL & c8 trainer)
-pnpm typecheck  # TypeScript-Prüfung aller Teilprojekte
+pnpm dev        # Dev server on http://localhost:8808
+pnpm start      # Dev server + open browser
+pnpm test       # Run all tests (Hub, ZEEBE.DRILL & c8 trainer)
+pnpm typecheck  # TypeScript check across all apps
 pnpm lint       # Oxlint
-pnpm build      # Produktions-Build (MPA) nach dist/
-pnpm bundle     # Portables Offline-HTML-Bundle nach bundle/ (Doppelklick auf bundle/index.html, ohne Server/Node)
-pnpm preview    # Vorschau des Produktions-Builds auf http://localhost:8808
+pnpm build      # Production MPA build into dist/
+pnpm bundle     # Self-contained offline HTML bundle in bundle/
+pnpm preview    # Preview the production build on http://localhost:8808
 ```
